@@ -5,6 +5,20 @@ Toutes les modifications notables de ce projet seront documentees dans ce fichie
 Le format est base sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhere au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v0.1.0] - 2026-02-21
+
+### Ajoute
+
+- Docker Compose avec PostgreSQL 16 et Redis 7
+- Schema Prisma avec 5 modeles (User, Profile, Progression, Achievement, UserAchievement)
+- Migration initiale et seed de donnees de test
+- Module Auth : register, login, refresh, parent-consent (JWT custom)
+- Module Users : GET/PATCH/DELETE /me, progressions, achievements (RGPD)
+- Module Progression : start/complete mission, summary avec calcul XP/stars/streak
+- Rate limiting avec @nestjs/throttler
+- CORS et documentation Swagger avec Bearer auth
+- 55 tests (unitaires, integration, DB, securite) - T-1.1 a T-1.43
+
 ## [v0.0.0] - 2025-02-21
 
 ### Ajoute

@@ -1,0 +1,86 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  username      String    @unique
+  displayName   String
+  avatarId      String    @default("bolt")
+  age           Int?
+  level         Int       @default(1)
+  xp            Int       @default(0)
+  streakDays    Int       @default(0)
+  lastPlayedAt  DateTime?
+  parentEmail   String?
+  parentConsent Boolean   @default(false)
+  refreshToken  String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  profile       Profile?
+  progressions  Progression[]
+  achievements  UserAchievement[]
+
+  @@index([username])
+}
+
+model Profile {
+  id               String @id @default(cuid())
+  userId           String @unique
+  user             User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  potobotName      String @default("PotoBot")
+  potobotSkinId    String @default("default")
+  potobotHatId     String?
+  potobotGlassesId String?
+  potobotAntennaId String?
+  potobotColorHex  String @default("#7C3AED")
+  initialLevel     String @default("beginner")
+}
+
+model Progression {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  galaxyId    Int
+  planetId    Int
+  missionId   Int
+  status      String    @default("locked")
+  score       Int       @default(0)
+  starsEarned Int       @default(0)
+  attempts    Int       @default(0)
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([userId, galaxyId, planetId, missionId])
+  @@index([userId])
+}
+
+model Achievement {
+  id          String @id @default(cuid())
+  code        String @unique
+  title       String
+  description String
+  iconUrl     String
+  xpReward    Int
+
+  users UserAchievement[]
+}
+
+model UserAchievement {
+  id            String      @id @default(cuid())
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievementId String
+  achievement   Achievement @relation(fields: [achievementId], references: [id])
+  unlockedAt    DateTime    @default(now())
+
+  @@unique([userId, achievementId])
+  @@index([userId])
+}

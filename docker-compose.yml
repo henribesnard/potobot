@@ -1,0 +1,24 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: potobot-postgres
+    environment:
+      POSTGRES_USER: potobot
+      POSTGRES_PASSWORD: potobot
+      POSTGRES_DB: potobot
+    ports:
+      - '5555:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    container_name: potobot-redis
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis-data:/data
+
+volumes:
+  postgres-data:
+  redis-data:

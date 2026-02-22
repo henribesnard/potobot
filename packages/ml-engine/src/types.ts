@@ -41,3 +41,34 @@ export interface SerializedSimpleClassifier {
   accuracyHistory: number[];
   confusionMatrix: ConfusionMatrix;
 }
+
+export type Action = 'up' | 'down' | 'left' | 'right';
+
+export interface GridPosition {
+  x: number;
+  y: number;
+}
+
+export type RewardMap = Record<string, number>;
+
+export interface EpisodeResult {
+  path: GridPosition[];
+  totalReward: number;
+  reachedGoal: boolean;
+  steps: number;
+}
+
+export interface QCellValues {
+  up: number;
+  down: number;
+  left: number;
+  right: number;
+}
+
+export interface QTableVisualization {
+  cells: Array<{
+    position: GridPosition;
+    values: QCellValues;
+    bestAction: Action;
+  }>;
+}

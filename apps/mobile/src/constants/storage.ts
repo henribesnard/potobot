@@ -5,6 +5,7 @@ export const STORAGE_KEYS = {
   userProfileCache: 'potobot.user.profileCache',
   progressionCache: 'potobot.progression.cache',
   progressionSummaryCache: 'potobot.progression.summaryCache',
+  rlMazeCache: 'potobot.rl.mazes',
   onboardingCompleted: 'potobot.onboarding.completed',
   introSeen: 'potobot.onboarding.introSeen',
 } as const;

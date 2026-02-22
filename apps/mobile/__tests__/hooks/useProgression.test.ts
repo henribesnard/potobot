@@ -218,4 +218,87 @@ describe('useProgression hook', () => {
     expect(result.current.getMissionState(2, 21, 1)).toBe('completed');
     expect((AsyncStorage as { multiSet: jest.Mock }).multiSet).toHaveBeenCalled();
   });
+
+  // T-7.55 Completer Galaxie 2 debloque Galaxie 3
+  it('T-7.55 debloque la galaxie 3 quand la galaxie 2 est completee', async () => {
+    mockedGetMyProgressions.mockResolvedValue([
+      ...buildCompletedGalaxyProgressions(1),
+      ...buildCompletedGalaxyProgressions(2),
+    ]);
+
+    const { result } = renderHook(() => useProgression());
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    expect(result.current.isGalaxyUnlocked(3)).toBe(true);
+  });
+
+  // T-7.56 La progression RL est sauvegardee correctement
+  it('T-7.56 sauvegarde correctement la progression RL', async () => {
+    mockedGetMyProgressions.mockResolvedValue([
+      ...buildCompletedGalaxyProgressions(1),
+      ...buildCompletedGalaxyProgressions(2),
+      {
+        id: 'rl-1',
+        userId: 'u-1',
+        galaxyId: 3,
+        planetId: 31,
+        missionId: 1,
+        status: 'completed',
+        score: 90,
+        starsEarned: 3,
+        attempts: 1,
+        completedAt: '2026-02-12T10:00:00.000Z',
+        createdAt: '2026-02-12T10:00:00.000Z',
+        updatedAt: '2026-02-12T10:00:00.000Z',
+      },
+    ]);
+
+    const { result } = renderHook(() => useProgression());
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    expect(result.current.getMissionState(3, 31, 1)).toBe('completed');
+    expect((AsyncStorage as { multiSet: jest.Mock }).multiSet).toHaveBeenCalled();
+  });
+
+  // T-7.58 Completer la Galaxie 3 marque le parcours comme termine
+  it('T-7.58 marque le parcours comme termine quand les 3 galaxies sont completees', async () => {
+    mockedGetMyProgressions.mockResolvedValue([
+      ...buildCompletedGalaxyProgressions(1),
+      ...buildCompletedGalaxyProgressions(2),
+      ...buildCompletedGalaxyProgressions(3),
+    ]);
+
+    const { result } = renderHook(() => useProgression());
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    expect(result.current.stats.completedMissions).toBe(result.current.stats.totalMissions);
+    expect(result.current.nextMission).toBeNull();
+  });
+
+  // T-7.60 Tous les etats de progression sont corrects apres les 3 galaxies
+  it('T-7.60 expose des etats de progression coherents apres completion totale', async () => {
+    mockedGetMyProgressions.mockResolvedValue([
+      ...buildCompletedGalaxyProgressions(1),
+      ...buildCompletedGalaxyProgressions(2),
+      ...buildCompletedGalaxyProgressions(3),
+    ]);
+
+    const { result } = renderHook(() => useProgression());
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    expect(result.current.isGalaxyUnlocked(1)).toBe(true);
+    expect(result.current.isGalaxyUnlocked(2)).toBe(true);
+    expect(result.current.isGalaxyUnlocked(3)).toBe(true);
+    expect(result.current.getPlanetState(3, 31)).toBe('completed');
+    expect(result.current.getPlanetState(3, 32)).toBe('completed');
+    expect(result.current.getPlanetState(3, 33)).toBe('completed');
+  });
 });

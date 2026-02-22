@@ -5,6 +5,7 @@ import type {
   ValidationRuleResult,
 } from '../types';
 import { galaxy2MissionDefinitions } from './galaxy2';
+import { galaxy3MissionDefinitions } from './galaxy3';
 
 function makeHints(
   textHint: string,
@@ -672,10 +673,12 @@ export const galaxy1MissionDefinitions: MissionDefinition[] = [
 ];
 
 const missionMap = new Map<string, MissionDefinition>(
-  [...galaxy1MissionDefinitions, ...galaxy2MissionDefinitions].map((definition) => [
-    missionKey(definition.galaxyId, definition.planetId, definition.missionId),
-    definition,
-  ]),
+  [...galaxy1MissionDefinitions, ...galaxy2MissionDefinitions, ...galaxy3MissionDefinitions].map(
+    (definition) => [
+      missionKey(definition.galaxyId, definition.planetId, definition.missionId),
+      definition,
+    ],
+  ),
 );
 
 export function getMissionDefinition(

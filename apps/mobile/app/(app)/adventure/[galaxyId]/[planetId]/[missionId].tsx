@@ -11,14 +11,21 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MissionEngine, getMissionDefinition } from '@potobot/mission-engine';
 import {
   SimpleClassifier,
+  SimpleRLAgent,
   getBuiltInDataset,
   getMissionDatasetName,
   type BuiltInDataset,
   type ConfusionMatrix,
+  type GridPosition,
   type PredictionResult,
+  type QTableVisualization,
+  type RewardMap,
 } from '@potobot/ml-engine';
 import { PotoBotDisplay, PotoButton, PotoStarRating, PotoText, useTheme } from '@potobot/ui';
 import {
+  MazeEditor,
+  QTableView,
+  RLGrid,
   CodeBlockPalette,
   ConfusionMatrixSimple,
   ConditionBuilder,
@@ -29,7 +36,10 @@ import {
   ImageClassifier,
   LoopBuilder,
   PredictionTester,
+  RewardEditor,
+  RewardGraph,
   SequenceTimeline,
+  TrainingControls,
   TrainingVisualizer,
   VariableBox,
 } from '../../../../../src/components/missions';
@@ -39,6 +49,7 @@ import type {
   LoopBuilderValue,
 } from '../../../../../src/components/missions';
 import { submitMission } from '../../../../../src/services/api';
+import { saveMaze } from '../../../../../src/services/mazeStorage';
 
 interface MissionUiConfig {
   blocks: CodeBlockItem[];
@@ -186,6 +197,41 @@ function createEmptyConfusionMatrix(): ConfusionMatrix {
   };
 }
 
+function createEmptyQTable(): QTableVisualization {
+  return {
+    cells: [],
+  };
+}
+
+function rlCellKey(position: GridPosition): string {
+  return `${position.x},${position.y}`;
+}
+
+function createDefaultRlRewards(missionKey: string, gridSize: number): RewardMap {
+  const rewards: RewardMap = {
+    [`${gridSize - 1},${gridSize - 1}`]: 10,
+  };
+
+  if (missionKey === 'g3-p31-m2') {
+    rewards[`${gridSize - 1},${gridSize - 1}`] = -8;
+    rewards['0,0'] = 6;
+  }
+
+  if (missionKey === 'g3-p31-m3') {
+    rewards[`${gridSize - 1},${gridSize - 1}`] = 10;
+    rewards['1,1'] = -10;
+    rewards['2,2'] = -5;
+  }
+
+  if (missionKey === 'g3-p32-m2') {
+    rewards['1,1'] = -8;
+    rewards['2,1'] = -8;
+    rewards[`${gridSize - 1},${gridSize - 1}`] = 12;
+  }
+
+  return rewards;
+}
+
 export default function MissionScreen() {
   const { theme } = useTheme();
   const router = useRouter();
@@ -264,6 +310,23 @@ export default function MissionScreen() {
   );
   const [mlLabNotes, setMlLabNotes] = useState('');
   const [mlExperiments, setMlExperiments] = useState<number[]>([]);
+  const rlAgentRef = useRef<SimpleRLAgent | null>(null);
+  const [rlGridSize, setRlGridSize] = useState(5);
+  const [rlRewards, setRlRewards] = useState<RewardMap>({});
+  const [rlSelectedCell, setRlSelectedCell] = useState<GridPosition>({ x: 0, y: 0 });
+  const [rlRewardDraft, setRlRewardDraft] = useState(0);
+  const [rlBotPosition, setRlBotPosition] = useState<GridPosition>({ x: 0, y: 0 });
+  const [rlPath, setRlPath] = useState<GridPosition[]>([]);
+  const [rlQTable, setRlQTable] = useState<QTableVisualization>(createEmptyQTable());
+  const [rlRewardHistory, setRlRewardHistory] = useState<number[]>([]);
+  const [rlSpeed, setRlSpeed] = useState(1);
+  const [rlPaused, setRlPaused] = useState(false);
+  const [rlPatience, setRlPatience] = useState(0.5);
+  const [rlEthicsBalanced, setRlEthicsBalanced] = useState(false);
+  const [rlPosterSections, setRlPosterSections] = useState(1);
+  const [rlMazeSaved, setRlMazeSaved] = useState(false);
+  const [rlSuccessRate, setRlSuccessRate] = useState(0);
+  const [rlTotalReward, setRlTotalReward] = useState(0);
 
   useEffect(() => {
     if (!definition) return;
@@ -321,6 +384,53 @@ export default function MissionScreen() {
       setMlLabNotes('');
       setMlExperiments([]);
       mlClassifierRef.current = null;
+    }
+
+    if (definition.type === 'rl-lab') {
+      const gridSize = definition.id === 'g3-p32-m4' ? 7 : definition.id === 'g3-p31-m4' ? 6 : 5;
+      const rewards = createDefaultRlRewards(definition.id, gridSize);
+      const patience = definition.id === 'g3-p32-m1' ? 0.5 : 0.7;
+      const agent = new SimpleRLAgent(gridSize, rewards, {
+        discountFactor: patience,
+        start: { x: 0, y: 0 },
+        goal: { x: gridSize - 1, y: gridSize - 1 },
+      });
+
+      rlAgentRef.current = agent;
+      setRlGridSize(gridSize);
+      setRlRewards(rewards);
+      setRlSelectedCell({ x: 0, y: 0 });
+      setRlRewardDraft(0);
+      setRlBotPosition({ x: 0, y: 0 });
+      setRlPath([{ x: 0, y: 0 }]);
+      setRlQTable(agent.getQTable());
+      setRlRewardHistory([]);
+      setRlSpeed(1);
+      setRlPaused(false);
+      setRlPatience(patience);
+      setRlEthicsBalanced(false);
+      setRlPosterSections(1);
+      setRlMazeSaved(false);
+      setRlSuccessRate(0);
+      setRlTotalReward(0);
+    } else {
+      rlAgentRef.current = null;
+      setRlGridSize(5);
+      setRlRewards({});
+      setRlSelectedCell({ x: 0, y: 0 });
+      setRlRewardDraft(0);
+      setRlBotPosition({ x: 0, y: 0 });
+      setRlPath([]);
+      setRlQTable(createEmptyQTable());
+      setRlRewardHistory([]);
+      setRlSpeed(1);
+      setRlPaused(false);
+      setRlPatience(0.5);
+      setRlEthicsBalanced(false);
+      setRlPosterSections(1);
+      setRlMazeSaved(false);
+      setRlSuccessRate(0);
+      setRlTotalReward(0);
     }
   }, [config.variableFields, definition]);
 
@@ -412,6 +522,78 @@ export default function MissionScreen() {
     }
 
     return mlClassifierRef.current.predict(predictionSample.image);
+  };
+
+  const rebuildRlAgent = (nextRewards: RewardMap, nextPatience: number) => {
+    const agent = new SimpleRLAgent(rlGridSize, nextRewards, {
+      discountFactor: nextPatience,
+      start: { x: 0, y: 0 },
+      goal: { x: rlGridSize - 1, y: rlGridSize - 1 },
+    });
+    rlAgentRef.current = agent;
+    setRlQTable(agent.getQTable());
+    setRlBotPosition({ x: 0, y: 0 });
+    setRlPath([{ x: 0, y: 0 }]);
+    setRlRewardHistory([]);
+    setRlSuccessRate(0);
+    setRlTotalReward(0);
+  };
+
+  const handleRlCellPress = (position: GridPosition) => {
+    setRlSelectedCell(position);
+    setRlRewardDraft(rlRewards[rlCellKey(position)] ?? 0);
+  };
+
+  const handleApplyRlReward = (position: GridPosition, value: number) => {
+    const nextRewards = {
+      ...rlRewards,
+      [rlCellKey(position)]: value,
+    };
+    setRlRewards(nextRewards);
+    rebuildRlAgent(nextRewards, rlPatience);
+  };
+
+  const handleRunRlEpisodes = (episodes: number) => {
+    if (rlPaused || !rlAgentRef.current) {
+      return;
+    }
+
+    const adjustedEpisodes = Math.max(1, Math.floor(episodes * rlSpeed));
+    const rewards: number[] = [];
+    let lastPath = rlPath;
+
+    for (let index = 0; index < adjustedEpisodes; index += 1) {
+      const result = rlAgentRef.current.trainEpisode();
+      rewards.push(result.totalReward);
+      lastPath = result.path;
+    }
+
+    const lastPosition = lastPath[lastPath.length - 1] ?? { x: 0, y: 0 };
+    setRlPath(lastPath);
+    setRlBotPosition(lastPosition);
+    setRlRewardHistory((previous) => [...previous, ...rewards].slice(-60));
+    setRlQTable(rlAgentRef.current.getQTable());
+    setRlSuccessRate(rlAgentRef.current.getSuccessRate());
+    setRlTotalReward(rlAgentRef.current.getTotalReward());
+  };
+
+  const handleResetRl = () => {
+    if (!rlAgentRef.current) {
+      return;
+    }
+    rlAgentRef.current.reset();
+    setRlQTable(rlAgentRef.current.getQTable());
+    setRlBotPosition({ x: 0, y: 0 });
+    setRlPath([{ x: 0, y: 0 }]);
+    setRlRewardHistory([]);
+    setRlSuccessRate(0);
+    setRlTotalReward(0);
+  };
+
+  const handlePatienceChange = (value: number) => {
+    const safePatience = Math.max(0.1, Math.min(0.99, value));
+    setRlPatience(safePatience);
+    rebuildRlAgent(rlRewards, safePatience);
   };
 
   const buildSolution = (): Record<string, unknown> => {
@@ -570,6 +752,137 @@ export default function MissionScreen() {
         ml: {
           experiments,
           graphPoints,
+        },
+      };
+    }
+
+    if (definition.type === 'rl-lab') {
+      const rewardValues = Object.values(rlRewards);
+      const positiveRewards = rewardValues.filter((value) => value > 0).length;
+      const negativeRewards = rewardValues.filter((value) => value < 0).length;
+      const qCellsFilled = rlQTable.cells.filter((cell) => {
+        const values = Object.values(cell.values);
+        return values.some((value) => Math.abs(value) > 0.01);
+      }).length;
+      const avoidsPenalties = rlPath.every(
+        (position) => (rlRewards[rlCellKey(position)] ?? 0) >= 0,
+      );
+      const goalKey = `${rlGridSize - 1},${rlGridSize - 1}`;
+      const treasureReachedCount = Math.round(rlSuccessRate * Math.max(1, rlRewardHistory.length));
+      const defaultAnswers = ['programmeur', 'donnees_variees', 'pas_mechant'];
+
+      if (definition.id === 'g3-p31-m1') {
+        return {
+          rl: {
+            positiveRewardsGiven:
+              positiveRewards + rlRewardHistory.filter((value) => value > 0).length,
+            treasureReachedCount,
+            improvedPolicy: rlSuccessRate > 0,
+          },
+        };
+      }
+
+      if (definition.id === 'g3-p31-m2') {
+        return {
+          rl: {
+            negativeAlignment: negativeRewards > 0,
+            movesAwayFromTreasure: Math.max(0, rlPath.length - 1),
+          },
+        };
+      }
+
+      if (definition.id === 'g3-p31-m3') {
+        return {
+          rl: {
+            rewardConfig: {
+              treasure: rlRewards[goalKey] ?? 10,
+              move: 1,
+              wall: Math.min(-5, ...rewardValues.filter((value) => value < 0), -5),
+            },
+            strategyChanged: rlRewardHistory.length >= 2,
+            avoidWalls: avoidsPenalties,
+          },
+        };
+      }
+
+      if (definition.id === 'g3-p31-m4') {
+        return {
+          rl: {
+            mazeSaved: rlMazeSaved,
+            difficultyLevels: rlMazeSaved ? 3 : 0,
+            converged: rlSuccessRate >= 0.4,
+          },
+        };
+      }
+
+      if (definition.id === 'g3-p32-m1') {
+        return {
+          rl: {
+            patience: rlPatience,
+            chosenPath: rlPatience >= 0.5 ? 'long' : 'short',
+          },
+        };
+      }
+
+      if (definition.id === 'g3-p32-m2') {
+        return {
+          rl: {
+            avoidedPenalties: avoidsPenalties,
+            safePathLength: rlPath.length,
+          },
+        };
+      }
+
+      if (definition.id === 'g3-p32-m3') {
+        return {
+          rl: {
+            qCellsFilled,
+            episodesRun: rlRewardHistory.length,
+            optimalPathFound: rlSuccessRate >= 0.5,
+          },
+        };
+      }
+
+      if (definition.id === 'g3-p32-m4') {
+        return {
+          rl: {
+            levelsPlayed: rlMazeSaved ? 3 : 1,
+            metricsRecorded: rlRewardHistory.length >= 3,
+          },
+        };
+      }
+
+      if (definition.id === 'g3-p33-m1') {
+        return {
+          rl: {
+            biasedDistribution: positiveRewards > 0,
+            rebalancedDistribution: rlEthicsBalanced,
+          },
+        };
+      }
+
+      if (definition.id === 'g3-p33-m2') {
+        return {
+          rl: {
+            answers: defaultAnswers,
+            responsesSaved: rlRewardHistory.length >= 1,
+          },
+        };
+      }
+
+      if (definition.id === 'g3-p33-m3') {
+        return {
+          rl: {
+            juryQuestionsAsked: rlEthicsBalanced ? 3 : 2,
+            validated: rlEthicsBalanced,
+          },
+        };
+      }
+
+      return {
+        rl: {
+          posterSections: rlPosterSections,
+          celebrationTriggered: rlPosterSections >= 3 && rlEthicsBalanced,
         },
       };
     }
@@ -887,6 +1200,80 @@ export default function MissionScreen() {
         </View>
       ) : null}
 
+      {definition.type === 'rl-lab' ? (
+        <View style={styles.section}>
+          <RLGrid
+            gridSize={rlGridSize}
+            botPosition={rlBotPosition}
+            rewards={rlRewards}
+            path={rlPath}
+            onCellPress={handleRlCellPress}
+          />
+          <RewardEditor
+            selectedCell={rlSelectedCell}
+            value={rlRewardDraft}
+            onChange={setRlRewardDraft}
+            onApply={handleApplyRlReward}
+          />
+          <TrainingControls
+            speed={rlSpeed}
+            isPaused={rlPaused}
+            onRunEpisodes={handleRunRlEpisodes}
+            onSpeedChange={setRlSpeed}
+            onPause={() => setRlPaused((previous) => !previous)}
+            onReset={handleResetRl}
+          />
+
+          <View style={styles.rlSummary}>
+            <PotoText variant="caption">Recompense totale: {Math.round(rlTotalReward)}</PotoText>
+            <PotoText variant="caption">
+              Taux de succes: {Math.round(rlSuccessRate * 100)}%
+            </PotoText>
+          </View>
+
+          <View style={styles.rlTuningRow}>
+            <PotoButton
+              label="Patience -"
+              variant="ghost"
+              onPress={() => handlePatienceChange(rlPatience - 0.1)}
+            />
+            <PotoText variant="caption">Patience: {rlPatience.toFixed(2)}</PotoText>
+            <PotoButton
+              label="Patience +"
+              variant="ghost"
+              onPress={() => handlePatienceChange(rlPatience + 0.1)}
+            />
+          </View>
+
+          <View style={styles.rlTuningRow}>
+            <PotoButton
+              label={rlEthicsBalanced ? 'Equite active' : 'Activer equite'}
+              variant="ghost"
+              onPress={() => setRlEthicsBalanced((previous) => !previous)}
+            />
+            <PotoButton
+              label="Section poster +"
+              variant="ghost"
+              onPress={() => setRlPosterSections((previous) => Math.min(previous + 1, 5))}
+            />
+            <PotoText variant="caption">Sections: {rlPosterSections}</PotoText>
+          </View>
+
+          <QTableView qTable={rlQTable} />
+          <RewardGraph rewards={rlRewardHistory} />
+          <MazeEditor
+            gridSize={Math.min(10, rlGridSize)}
+            onSave={(maze) => {
+              setRlMazeSaved(true);
+              void saveMaze(`${definition.id}-${Date.now()}`, maze);
+              setHintMessage(
+                `Labyrinthe ${maze.gridSize}x${maze.gridSize} sauvegarde avec ${Object.keys(maze.tiles).length} tuiles.`,
+              );
+            }}
+          />
+        </View>
+      ) : null}
+
       <View style={styles.actions}>
         <PotoButton
           label={hintLevel >= 3 ? 'Aide max atteinte' : 'Demander un indice'}
@@ -994,5 +1381,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
     minHeight: 40,
+  },
+  rlSummary: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  rlTuningRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    alignItems: 'center',
   },
 });

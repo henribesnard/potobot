@@ -5,6 +5,7 @@ export {
   getMissionDefinitionByIds,
   getSerializableMissionDefinition,
 } from './definitions/galaxy1';
+export { galaxy2MissionDefinitions } from './definitions/galaxy2';
 export { computeScore, hintPenaltyMultiplier, scoreToStars, starsToXp } from './scoring';
 export { extractCustomPenalty, validateMissionSolution } from './validators';
 export type {

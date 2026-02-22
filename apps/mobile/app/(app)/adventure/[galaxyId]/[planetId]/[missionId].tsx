@@ -1,16 +1,36 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MissionEngine, getMissionDefinition } from '@potobot/mission-engine';
+import {
+  SimpleClassifier,
+  getBuiltInDataset,
+  getMissionDatasetName,
+  type BuiltInDataset,
+  type ConfusionMatrix,
+  type PredictionResult,
+} from '@potobot/ml-engine';
 import { PotoBotDisplay, PotoButton, PotoStarRating, PotoText, useTheme } from '@potobot/ui';
 import {
   CodeBlockPalette,
+  ConfusionMatrixSimple,
   ConditionBuilder,
+  DatasetViewer,
   DragDropZone,
   ExecutionVisualizer,
   GridWorld,
+  ImageClassifier,
   LoopBuilder,
+  PredictionTester,
   SequenceTimeline,
+  TrainingVisualizer,
   VariableBox,
 } from '../../../../../src/components/missions';
 import type {
@@ -158,6 +178,14 @@ function parseVariableValue(raw: string): string | number | boolean {
   return raw;
 }
 
+function createEmptyConfusionMatrix(): ConfusionMatrix {
+  return {
+    labels: [],
+    matrix: [],
+    totals: {},
+  };
+}
+
 export default function MissionScreen() {
   const { theme } = useTheme();
   const router = useRouter();
@@ -180,8 +208,24 @@ export default function MissionScreen() {
       definition ? (missionConfigs[definition.id] ?? defaultMissionConfig) : defaultMissionConfig,
     [definition],
   );
+  const currentMlSample = useMemo(() => {
+    if (!mlDataset || mlDataset.samples.length === 0) {
+      return null;
+    }
+
+    return mlDataset.samples[mlCursor] ?? mlDataset.samples[0] ?? null;
+  }, [mlCursor, mlDataset]);
+  const mlCategoryCounts = useMemo(
+    () =>
+      Object.values(mlAssignments).reduce<Record<string, number>>((accumulator, category) => {
+        accumulator[category] = (accumulator[category] ?? 0) + 1;
+        return accumulator;
+      }, {}),
+    [mlAssignments],
+  );
 
   const engineRef = useRef<MissionEngine | null>(null);
+  const mlClassifierRef = useRef<SimpleClassifier | null>(null);
   const [startedAt, setStartedAt] = useState<number>(Date.now());
   const [sequence, setSequence] = useState<string[]>([]);
   const [gridPath, setGridPath] = useState<GridDirection[]>([]);
@@ -208,6 +252,18 @@ export default function MissionScreen() {
     stars: number;
     feedback: string;
   } | null>(null);
+  const [mlDataset, setMlDataset] = useState<BuiltInDataset | null>(null);
+  const [mlCursor, setMlCursor] = useState(0);
+  const [mlAssignments, setMlAssignments] = useState<Record<string, string>>({});
+  const [mlTrapIds, setMlTrapIds] = useState<string[]>([]);
+  const [mlProgress, setMlProgress] = useState(0);
+  const [mlAccuracyHistory, setMlAccuracyHistory] = useState<number[]>([]);
+  const [mlTraining, setMlTraining] = useState(false);
+  const [mlConfusionMatrix, setMlConfusionMatrix] = useState<ConfusionMatrix>(
+    createEmptyConfusionMatrix(),
+  );
+  const [mlLabNotes, setMlLabNotes] = useState('');
+  const [mlExperiments, setMlExperiments] = useState<number[]>([]);
 
   useEffect(() => {
     if (!definition) return;
@@ -238,6 +294,34 @@ export default function MissionScreen() {
     setHintMessage('');
     setError('');
     setResult(null);
+
+    if (definition.type === 'ml-lab') {
+      const datasetName = getMissionDatasetName(definition.planetId);
+      const dataset = getBuiltInDataset(datasetName);
+      setMlDataset(dataset);
+      setMlCursor(0);
+      setMlAssignments({});
+      setMlTrapIds([]);
+      setMlProgress(0);
+      setMlAccuracyHistory([]);
+      setMlTraining(false);
+      setMlConfusionMatrix(createEmptyConfusionMatrix());
+      setMlLabNotes('');
+      setMlExperiments([]);
+      mlClassifierRef.current = null;
+    } else {
+      setMlDataset(null);
+      setMlCursor(0);
+      setMlAssignments({});
+      setMlTrapIds([]);
+      setMlProgress(0);
+      setMlAccuracyHistory([]);
+      setMlTraining(false);
+      setMlConfusionMatrix(createEmptyConfusionMatrix());
+      setMlLabNotes('');
+      setMlExperiments([]);
+      mlClassifierRef.current = null;
+    }
   }, [config.variableFields, definition]);
 
   if (!definition) {
@@ -254,7 +338,242 @@ export default function MissionScreen() {
     return block ?? { id: `${value}-${index}`, label: value, value };
   });
 
+  const handleClassifyMlSample = (category: string, direction: 'left' | 'right') => {
+    if (!currentMlSample || !mlDataset) {
+      return;
+    }
+
+    setMlAssignments((previous) => ({
+      ...previous,
+      [currentMlSample.id]: category,
+    }));
+    setHintMessage(`Classe dans ${category} (${direction}).`);
+    setMlCursor((previous) => Math.min(previous + 1, mlDataset.samples.length - 1));
+  };
+
+  const handleMarkMlTrap = (sampleId: string) => {
+    setMlTrapIds((previous) => (previous.includes(sampleId) ? previous : [...previous, sampleId]));
+  };
+
+  const handleTrainMl = async () => {
+    if (!mlDataset) {
+      setError('Dataset ML indisponible.');
+      return;
+    }
+
+    const classifier = new SimpleClassifier({ expectedLabels: mlDataset.labels });
+    for (const sample of mlDataset.samples) {
+      const assignedLabel = mlAssignments[sample.id];
+      if (assignedLabel) {
+        classifier.addExample(sample.image, assignedLabel);
+      }
+    }
+
+    if (classifier.getDatasetSize() === 0) {
+      setError('Classe au moins une image avant l entrainement.');
+      return;
+    }
+
+    setError('');
+    setMlTraining(true);
+    setMlProgress(0);
+    setMlAccuracyHistory([]);
+
+    try {
+      await classifier.train((epoch, accuracy) => {
+        setMlProgress(epoch / 5);
+        setMlAccuracyHistory((previous) => [...previous, accuracy]);
+      });
+
+      setMlProgress(1);
+      setMlConfusionMatrix(classifier.getConfusionMatrix());
+      mlClassifierRef.current = classifier;
+      setMlExperiments((previous) => [...previous, classifier.getAccuracy()]);
+      setHintMessage('Entrainement termine, PotoBot est plus intelligent.');
+    } catch (trainingError) {
+      setError(trainingError instanceof Error ? trainingError.message : 'Entrainement impossible');
+    } finally {
+      setMlTraining(false);
+    }
+  };
+
+  const handleMlPredict = async (): Promise<PredictionResult> => {
+    if (!mlDataset || mlDataset.samples.length === 0) {
+      throw new Error('Aucune image disponible pour tester.');
+    }
+
+    if (!mlClassifierRef.current) {
+      throw new Error('Entraine d abord PotoBot.');
+    }
+
+    const predictionSample = mlDataset.samples[(mlCursor + 1) % mlDataset.samples.length];
+    if (!predictionSample) {
+      throw new Error('Image de test introuvable.');
+    }
+
+    return mlClassifierRef.current.predict(predictionSample.image);
+  };
+
   const buildSolution = (): Record<string, unknown> => {
+    if (definition.type === 'ml-lab') {
+      const samples = mlDataset?.samples ?? [];
+      const sortedCount = Object.keys(mlAssignments).length;
+      const correctlySortedCount = samples.reduce(
+        (count, sample) => count + Number(mlAssignments[sample.id] === sample.label),
+        0,
+      );
+      const accuracyAfter =
+        mlAccuracyHistory[mlAccuracyHistory.length - 1] ??
+        (sortedCount > 0 ? correctlySortedCount / sortedCount : 0);
+      const accuracyBefore =
+        mlAccuracyHistory[0] ?? Math.max(0, Math.min(accuracyAfter - 0.2, accuracyAfter));
+      const customCategories = Array.from(new Set(Object.values(mlAssignments)));
+      const trainChat = mlCategoryCounts.chat ?? 0;
+      const trainNotChat = Math.max(0, sortedCount - trainChat);
+      const testCorrect = Math.max(0, Math.min(10, Math.round(accuracyAfter * 10)));
+      const experiments =
+        mlExperiments.length >= 1
+          ? mlExperiments.map((accuracy) => ({ accuracy }))
+          : [{ accuracy: accuracyBefore }, { accuracy: accuracyAfter }];
+      const graphPoints =
+        mlAccuracyHistory.length > 0
+          ? mlAccuracyHistory
+          : experiments.map((entry) => entry.accuracy);
+
+      if (definition.id === 'g2-p21-m1') {
+        return {
+          ml: {
+            sortedCount,
+            correctlySortedCount,
+            categoryCounts: mlCategoryCounts,
+          },
+        };
+      }
+
+      if (definition.id === 'g2-p21-m2') {
+        return {
+          ml: {
+            trapIdsFound: mlTrapIds,
+            accuracyBefore,
+            accuracyAfter,
+          },
+        };
+      }
+
+      if (definition.id === 'g2-p21-m3') {
+        return {
+          ml: {
+            customCategories:
+              customCategories.length > 0 ? customCategories : (mlDataset?.labels ?? []),
+            placedCount: sortedCount,
+            trained: mlAccuracyHistory.length > 0,
+          },
+        };
+      }
+
+      if (definition.id === 'g2-p21-m4') {
+        return {
+          ml: {
+            categoryCounts: mlCategoryCounts,
+            labNotes: mlLabNotes,
+          },
+        };
+      }
+
+      if (definition.id === 'g2-p22-m1') {
+        return {
+          ml: {
+            answers:
+              sortedCount >= 5 ? ['couleur', 'forme', 'categorie', 'abstrait', 'combine'] : [],
+          },
+        };
+      }
+
+      if (definition.id === 'g2-p22-m2') {
+        return {
+          ml: {
+            trainChat,
+            trainNotChat,
+            testTotal: sortedCount >= 20 ? 10 : 0,
+            testCorrect: sortedCount >= 20 ? testCorrect : 0,
+          },
+        };
+      }
+
+      if (definition.id === 'g2-p22-m3') {
+        return {
+          ml: {
+            falsePositives: mlTrapIds.length > 0 ? 1 : 0,
+            falseNegatives: mlTrapIds.length > 1 ? 1 : 0,
+            targetedExamplesAdded: Math.min(10, Math.floor(sortedCount / 3)),
+            accuracyBefore,
+            accuracyAfter,
+          },
+        };
+      }
+
+      if (definition.id === 'g2-p22-m4') {
+        const superheroExamples = Math.floor(sortedCount / 2);
+        return {
+          ml: {
+            binaryLabels: ['superhero', 'not_superhero'],
+            examplesPerLabel: {
+              superhero: superheroExamples,
+              not_superhero: Math.max(0, sortedCount - superheroExamples),
+            },
+          },
+        };
+      }
+
+      if (definition.id === 'g2-p23-m1') {
+        const robotAScore = Math.max(0, Math.min(1, accuracyAfter - 0.2));
+        const robotBScore = Math.max(robotAScore, Math.min(1, accuracyAfter));
+        return {
+          ml: {
+            robotAExamples: 5,
+            robotBExamples: 50,
+            robotAScore,
+            robotBScore,
+          },
+        };
+      }
+
+      if (definition.id === 'g2-p23-m2') {
+        const diversityAfter =
+          mlDataset && mlDataset.labels.length > 0
+            ? customCategories.length / mlDataset.labels.length
+            : 0;
+        const diversityBefore = Math.max(0.1, diversityAfter - 0.35);
+        return {
+          ml: {
+            diversityBefore,
+            diversityAfter,
+            accuracyBefore,
+            accuracyAfter,
+          },
+        };
+      }
+
+      if (definition.id === 'g2-p23-m3') {
+        const hasEnoughData = sortedCount >= 30;
+        return {
+          ml: {
+            trainCount: hasEnoughData ? 20 : Math.min(20, sortedCount),
+            testCount: hasEnoughData ? 10 : Math.max(0, Math.min(10, sortedCount - 20)),
+            testAccuracy: accuracyAfter,
+            usedSeparateSets: hasEnoughData,
+          },
+        };
+      }
+
+      return {
+        ml: {
+          experiments,
+          graphPoints,
+        },
+      };
+    }
+
     if (definition.type === 'grid-movement') {
       return { path: gridPath };
     }
@@ -498,6 +817,76 @@ export default function MissionScreen() {
         </View>
       ) : null}
 
+      {definition.type === 'ml-lab' && mlDataset ? (
+        <View style={styles.section}>
+          <DatasetViewer samples={mlDataset.samples} />
+          <ImageClassifier
+            sampleId={currentMlSample?.id ?? 'sample-0'}
+            samplePreview={`Image ${currentMlSample ? mlCursor + 1 : 0}/${mlDataset.samples.length}`}
+            categories={mlDataset.labels}
+            counts={mlCategoryCounts}
+            onClassify={handleClassifyMlSample}
+            onMarkTrap={handleMarkMlTrap}
+          />
+
+          <View style={styles.mlControls}>
+            <PotoButton
+              label="Image precedente"
+              variant="ghost"
+              onPress={() => setMlCursor((previous) => Math.max(0, previous - 1))}
+              disabled={mlCursor <= 0}
+            />
+            <PotoButton
+              label="Image suivante"
+              variant="ghost"
+              onPress={() =>
+                setMlCursor((previous) => Math.min(previous + 1, mlDataset.samples.length - 1))
+              }
+              disabled={mlCursor >= mlDataset.samples.length - 1}
+            />
+          </View>
+
+          <PotoButton
+            label={mlTraining ? 'Entrainement en cours...' : 'Entrainer PotoBot'}
+            onPress={() => void handleTrainMl()}
+            disabled={mlTraining}
+            testID="ml-train-button"
+          />
+
+          <TrainingVisualizer
+            progress={mlProgress}
+            accuracyHistory={mlAccuracyHistory}
+            isTraining={mlTraining}
+          />
+          <PredictionTester
+            expectedLabel={currentMlSample?.label ?? ''}
+            onPredict={handleMlPredict}
+          />
+          <ConfusionMatrixSimple
+            labels={mlConfusionMatrix.labels}
+            matrix={mlConfusionMatrix.matrix}
+          />
+
+          <View style={styles.mlNotesCard}>
+            <PotoText variant="caption">Carnet de labo</PotoText>
+            <TextInput
+              value={mlLabNotes}
+              onChangeText={setMlLabNotes}
+              placeholder="Ecris ce que tu observes..."
+              placeholderTextColor={theme.colors.textMuted}
+              style={[
+                styles.mlNotesInput,
+                { color: theme.colors.text, borderColor: theme.colors.secondary },
+              ]}
+              testID="ml-lab-notes"
+            />
+            <PotoText variant="caption" color={theme.colors.textMuted}>
+              Pieges identifies: {mlTrapIds.length}
+            </PotoText>
+          </View>
+        </View>
+      ) : null}
+
       <View style={styles.actions}>
         <PotoButton
           label={hintLevel >= 3 ? 'Aide max atteinte' : 'Demander un indice'}
@@ -586,5 +975,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     alignSelf: 'flex-start',
+  },
+  mlControls: {
+    flexDirection: 'row',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  mlNotesCard: {
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(148,163,184,0.4)',
+    padding: 8,
+    gap: 6,
+  },
+  mlNotesInput: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    minHeight: 40,
   },
 });

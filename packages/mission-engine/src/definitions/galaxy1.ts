@@ -4,6 +4,7 @@ import type {
   SerializableMissionDefinition,
   ValidationRuleResult,
 } from '../types';
+import { galaxy2MissionDefinitions } from './galaxy2';
 
 function makeHints(
   textHint: string,
@@ -671,7 +672,7 @@ export const galaxy1MissionDefinitions: MissionDefinition[] = [
 ];
 
 const missionMap = new Map<string, MissionDefinition>(
-  galaxy1MissionDefinitions.map((definition) => [
+  [...galaxy1MissionDefinitions, ...galaxy2MissionDefinitions].map((definition) => [
     missionKey(definition.galaxyId, definition.planetId, definition.missionId),
     definition,
   ]),

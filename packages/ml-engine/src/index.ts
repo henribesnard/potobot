@@ -1,3 +1,12 @@
-// @potobot/ml-engine - Moteur ML (TensorFlow.js)
-// Sera implemente dans l'etape 6 (Galaxie 2 - Machine Learning)
-export {};
+export { getBuiltInDataset, getMissionDatasetName, listBuiltInDatasets } from './datasets';
+export { SimpleClassifier } from './simple-classifier';
+export type {
+  BuiltInDataset,
+  ConfusionMatrix,
+  DatasetName,
+  DatasetQuality,
+  DatasetSample,
+  ImageDataLike,
+  PredictionResult,
+  SerializedSimpleClassifier,
+} from './types';

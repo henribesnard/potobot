@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@lottiefiles/dotlottie-react": "^0.13.5",
+    "@potobot/ml-engine": "*",
     "@potobot/mission-engine": "*",
     "@potobot/ui": "*",
     "@react-native-async-storage/async-storage": "2.2.0",
@@ -54,7 +55,7 @@
       "./jest.setup.ts"
     ],
     "transformIgnorePatterns": [
-      "node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|@potobot/ui)"
+      "node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|@potobot/ui|@potobot/mission-engine|@potobot/ml-engine)"
     ]
   }
 }

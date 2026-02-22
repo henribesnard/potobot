@@ -5,6 +5,7 @@ export type BlockType =
   | 'condition-builder'
   | 'loop-builder'
   | 'variable-manager'
+  | 'ml-lab'
   | 'free-form';
 
 export type HintLevel = 0 | 1 | 2 | 3;

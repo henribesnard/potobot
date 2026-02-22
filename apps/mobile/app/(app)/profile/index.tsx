@@ -1,29 +1,208 @@
-import { View, StyleSheet } from 'react-native';
-import { PotoText, PotoBotDisplay, useTheme } from '@potobot/ui';
+import { useMemo, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useRouter } from 'expo-router';
+import {
+  PotoAvatar,
+  PotoBotDisplay,
+  PotoButton,
+  PotoText,
+  StreakIndicator,
+  XpBar,
+  useTheme,
+} from '@potobot/ui';
+import { STORAGE_KEYS } from '../../../src/constants/storage';
+import { useProgression } from '../../../src/hooks/useProgression';
+import { useUser } from '../../../src/hooks/useUser';
+import { deleteMyAccount } from '../../../src/services/api';
 
 export default function ProfileScreen() {
   const { theme } = useTheme();
+  const router = useRouter();
+  const { user, isLoading: isUserLoading, levelProgress } = useUser();
+  const { stats } = useProgression();
+
+  const [deleteConfirmStep, setDeleteConfirmStep] = useState(false);
+  const [isBusy, setIsBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const createdAtLabel = useMemo(() => {
+    if (!user?.createdAt) {
+      return 'Date inconnue';
+    }
+
+    const parsed = new Date(user.createdAt);
+    if (Number.isNaN(parsed.getTime())) {
+      return 'Date inconnue';
+    }
+
+    return parsed.toLocaleDateString('fr-FR');
+  }, [user?.createdAt]);
+
+  const accessories = useMemo(
+    () => ({
+      hat: Boolean(user?.profile?.potobotHatId),
+      glasses: Boolean(user?.profile?.potobotGlassesId),
+      antenna: Boolean(user?.profile?.potobotAntennaId),
+    }),
+    [user?.profile?.potobotAntennaId, user?.profile?.potobotGlassesId, user?.profile?.potobotHatId],
+  );
+
+  const clearSession = async () => {
+    await AsyncStorage.multiRemove([
+      STORAGE_KEYS.accessToken,
+      STORAGE_KEYS.refreshToken,
+      STORAGE_KEYS.user,
+      STORAGE_KEYS.userProfileCache,
+      STORAGE_KEYS.progressionCache,
+      STORAGE_KEYS.progressionSummaryCache,
+    ]);
+  };
+
+  const handleLogout = async () => {
+    setError('');
+    setDeleteConfirmStep(false);
+    await clearSession();
+    router.replace('/(auth)/login');
+  };
+
+  const handleDeleteAccount = async () => {
+    setError('');
+
+    if (!deleteConfirmStep) {
+      setDeleteConfirmStep(true);
+      return;
+    }
+
+    setIsBusy(true);
+    try {
+      await deleteMyAccount();
+      await clearSession();
+      router.replace('/onboarding/welcome');
+    } catch (deleteError) {
+      setError(deleteError instanceof Error ? deleteError.message : 'Suppression impossible');
+    } finally {
+      setIsBusy(false);
+    }
+  };
 
   return (
-    <View
-      style={[styles.container, { backgroundColor: theme.colors.background }]}
+    <ScrollView
+      contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]}
       testID="screen-profil"
     >
       <PotoText variant="h1">Mon Profil</PotoText>
-      <PotoBotDisplay color={theme.colors.primary} accessories={{}} />
-      <PotoText variant="body" color={theme.colors.textMuted}>
-        Personnalise ton PotoBot ici
-      </PotoText>
-    </View>
+
+      <View style={styles.identityCard}>
+        <PotoAvatar
+          placeholder={(user?.displayName ?? '?').charAt(0)}
+          size={64}
+          testID="profile-avatar"
+        />
+        <PotoText variant="h2" testID="profile-pseudo">
+          {user?.displayName ?? 'Explorateur'}
+        </PotoText>
+        <PotoText variant="caption" color={theme.colors.textMuted}>
+          Inscrit le: {createdAtLabel}
+        </PotoText>
+      </View>
+
+      <XpBar
+        level={user?.level ?? 1}
+        currentXp={levelProgress.currentLevelXp}
+        xpForNextLevel={levelProgress.xpForNextLevel}
+        testID="profile-level"
+      />
+
+      <StreakIndicator
+        streakDays={user?.streakDays ?? 0}
+        isActive={(user?.streakDays ?? 0) > 0}
+        testID="profile-streak"
+      />
+
+      <View style={styles.statsBlock}>
+        <PotoText variant="h3">Statistiques globales</PotoText>
+        <PotoText variant="body" testID="profile-stats-missions">
+          Missions completees: {stats.completedMissions}/{stats.totalMissions}
+        </PotoText>
+        <PotoText variant="body" testID="profile-stats-stars">
+          Etoiles gagnees: {stats.totalStars}
+        </PotoText>
+        <PotoText variant="body" testID="profile-stats-time">
+          Temps de jeu estime: {stats.estimatedPlayMinutes} min
+        </PotoText>
+        <PotoText variant="caption" color={theme.colors.textMuted} testID="profile-mastered-skills">
+          Competences maitrisees:{' '}
+          {stats.masteredSkills.length > 0
+            ? stats.masteredSkills.join(', ')
+            : 'Aucune pour le moment'}
+        </PotoText>
+      </View>
+
+      <View style={styles.botBlock}>
+        <PotoText variant="h3">Mon PotoBot</PotoText>
+        <PotoBotDisplay
+          color={user?.profile?.potobotColorHex ?? theme.colors.primary}
+          accessories={accessories}
+          size={170}
+          testID="profile-potobot"
+        />
+        <PotoButton label="Personnaliser (bientot)" variant="ghost" onPress={() => undefined} />
+      </View>
+
+      <PotoButton
+        label="Deconnexion"
+        variant="secondary"
+        onPress={() => void handleLogout()}
+        testID="profile-logout-button"
+      />
+
+      <PotoButton
+        label={deleteConfirmStep ? 'Confirmer suppression' : 'Supprimer mon compte'}
+        variant="ghost"
+        onPress={() => void handleDeleteAccount()}
+        testID="profile-delete-button"
+      />
+
+      {deleteConfirmStep ? (
+        <PotoText variant="caption" color={theme.colors.warning} testID="profile-delete-hint">
+          Appuie encore pour confirmer la suppression definitive.
+        </PotoText>
+      ) : null}
+
+      {isBusy || isUserLoading ? <ActivityIndicator color={theme.colors.primary} /> : null}
+      {error ? (
+        <PotoText variant="caption" color={theme.colors.alert} testID="profile-error">
+          {error}
+        </PotoText>
+      ) : null}
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
-    padding: 24,
-    paddingTop: 60,
-    gap: 16,
+    padding: 20,
+    gap: 12,
+  },
+  identityCard: {
     alignItems: 'center',
+    gap: 6,
+    borderRadius: 16,
+    padding: 12,
+    backgroundColor: 'rgba(91,124,255,0.12)',
+  },
+  statsBlock: {
+    borderRadius: 16,
+    padding: 12,
+    gap: 6,
+    backgroundColor: 'rgba(20,184,166,0.12)',
+  },
+  botBlock: {
+    borderRadius: 16,
+    padding: 12,
+    gap: 8,
+    alignItems: 'center',
+    backgroundColor: 'rgba(245,158,11,0.12)',
   },
 });

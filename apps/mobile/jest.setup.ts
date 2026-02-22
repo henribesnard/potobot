@@ -2,6 +2,12 @@
 jest.mock('expo-router', () => {
   const React = require('react');
   const { View, Text, Pressable } = require('react-native');
+  const mockRouter = {
+    push: jest.fn(),
+    back: jest.fn(),
+    replace: jest.fn(),
+    navigate: jest.fn(),
+  };
 
   const TabsComponent = ({ children }: { children: React.ReactNode }) =>
     React.createElement(View, { testID: 'tabs' }, children);
@@ -13,16 +19,16 @@ jest.mock('expo-router', () => {
   StackComponent.Screen = ({ name }: { name: string }) =>
     React.createElement(View, { testID: `stack-screen-${name}` });
 
+  const useRouter = jest.fn(() => mockRouter);
+  const useLocalSearchParams = jest.fn(() => ({}));
+  const useSegments = jest.fn(() => []);
+  const usePathname = jest.fn(() => '/');
+
   return {
-    useRouter: () => ({
-      push: jest.fn(),
-      back: jest.fn(),
-      replace: jest.fn(),
-      navigate: jest.fn(),
-    }),
-    useLocalSearchParams: () => ({}),
-    useSegments: () => [],
-    usePathname: () => '/',
+    useRouter,
+    useLocalSearchParams,
+    useSegments,
+    usePathname,
     Link: ({ children, ...props }: { children: React.ReactNode; href: string }) =>
       React.createElement(Pressable, props, children),
     Tabs: TabsComponent,
@@ -30,6 +36,7 @@ jest.mock('expo-router', () => {
     Slot: () => React.createElement(View, { testID: 'slot' }),
     Redirect: ({ href }: { href: string }) =>
       React.createElement(Text, null, `Redirect to ${href}`),
+    __mockRouter: mockRouter,
   };
 });
 
@@ -49,6 +56,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
     getItem: jest.fn().mockResolvedValue(null),
     setItem: jest.fn().mockResolvedValue(undefined),
     removeItem: jest.fn().mockResolvedValue(undefined),
+    multiRemove: jest.fn().mockResolvedValue(undefined),
     multiGet: jest.fn().mockResolvedValue([]),
     multiSet: jest.fn().mockResolvedValue(undefined),
   },

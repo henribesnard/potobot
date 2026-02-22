@@ -1,4 +1,6 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { InitialLevel } from '../onboarding/types';
+import { STORAGE_KEYS } from '../constants/storage';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000/api';
 
@@ -10,6 +12,45 @@ export interface RegisterPayload {
   avatarId?: string;
   potobotName?: string;
   initialLevel?: InitialLevel;
+}
+
+export interface ApiProfile {
+  potobotName: string;
+  potobotSkinId: string;
+  potobotHatId?: string | null;
+  potobotGlassesId?: string | null;
+  potobotAntennaId?: string | null;
+  potobotColorHex?: string;
+  initialLevel?: string;
+}
+
+export interface ApiProgressionRecord {
+  id: string;
+  userId: string;
+  galaxyId: number;
+  planetId: number;
+  missionId: number;
+  status: string;
+  score: number;
+  starsEarned: number;
+  attempts: number;
+  completedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ApiUser {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarId: string;
+  age?: number | null;
+  level: number;
+  xp: number;
+  streakDays?: number;
+  createdAt?: string;
+  updatedAt?: string;
+  profile?: ApiProfile | null;
 }
 
 export interface AuthResponse {
@@ -26,6 +67,87 @@ export interface AuthResponse {
   refreshToken: string;
 }
 
+export interface ApiGalaxySummary {
+  galaxyId: number;
+  total: number;
+  completed: number;
+  percentage: number;
+}
+
+export interface ApiProgressionSummary {
+  xp: number;
+  level: number;
+  streakDays: number;
+  galaxies: ApiGalaxySummary[];
+}
+
+type JsonLike = Record<string, unknown> | string[] | string | null;
+
+function extractErrorMessage(data: JsonLike, fallback: string): string {
+  if (typeof data === 'string') {
+    return data;
+  }
+
+  if (Array.isArray(data)) {
+    return data.join(', ');
+  }
+
+  if (data && typeof data.message === 'string') {
+    return data.message;
+  }
+
+  if (data && Array.isArray(data.message)) {
+    return data.message.join(', ');
+  }
+
+  return fallback;
+}
+
+async function parseResponse<T>(response: Response, fallbackError: string): Promise<T> {
+  const text = await response.text();
+  const json = text ? (JSON.parse(text) as JsonLike) : null;
+
+  if (!response.ok) {
+    throw new Error(extractErrorMessage(json, fallbackError));
+  }
+
+  return (json as T) ?? ({} as T);
+}
+
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  const accessToken = await AsyncStorage.getItem(STORAGE_KEYS.accessToken);
+  if (!accessToken) {
+    throw new Error('Session expiree, reconnecte-toi.');
+  }
+
+  return {
+    Authorization: `Bearer ${accessToken}`,
+    'Content-Type': 'application/json',
+  };
+}
+
+async function fetchWithAuth<T>(
+  path: string,
+  init: RequestInit,
+  fallbackError: string,
+): Promise<T> {
+  const authHeaders = await getAuthHeaders();
+
+  const response = await fetch(`${API_URL}${path}`, {
+    ...init,
+    headers: {
+      ...authHeaders,
+      ...(init.headers ?? {}),
+    },
+  });
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  return parseResponse<T>(response, fallbackError);
+}
+
 export async function register(payload: RegisterPayload): Promise<AuthResponse> {
   const response = await fetch(`${API_URL}/auth/register`, {
     method: 'POST',
@@ -35,13 +157,7 @@ export async function register(payload: RegisterPayload): Promise<AuthResponse> 
     body: JSON.stringify(payload),
   });
 
-  const data = await response.json();
-  if (!response.ok) {
-    const message = typeof data?.message === 'string' ? data.message : 'Inscription impossible';
-    throw new Error(message);
-  }
-
-  return data as AuthResponse;
+  return parseResponse<AuthResponse>(response, 'Inscription impossible');
 }
 
 export async function login(username: string): Promise<AuthResponse> {
@@ -53,13 +169,7 @@ export async function login(username: string): Promise<AuthResponse> {
     body: JSON.stringify({ username }),
   });
 
-  const data = await response.json();
-  if (!response.ok) {
-    const message = typeof data?.message === 'string' ? data.message : 'Connexion impossible';
-    throw new Error(message);
-  }
-
-  return data as AuthResponse;
+  return parseResponse<AuthResponse>(response, 'Connexion impossible');
 }
 
 export async function sendParentConsent(userId: string, consentToken: string) {
@@ -71,12 +181,45 @@ export async function sendParentConsent(userId: string, consentToken: string) {
     body: JSON.stringify({ userId, consentToken }),
   });
 
-  const data = await response.json();
-  if (!response.ok) {
-    const message =
-      typeof data?.message === 'string' ? data.message : 'Validation parentale impossible';
-    throw new Error(message);
-  }
+  return parseResponse<{ message: string }>(response, 'Validation parentale impossible');
+}
 
-  return data as { message: string };
+export async function getMe(): Promise<ApiUser> {
+  return fetchWithAuth<ApiUser>(
+    '/users/me',
+    {
+      method: 'GET',
+    },
+    'Impossible de charger ton profil.',
+  );
+}
+
+export async function getMyProgressions(): Promise<ApiProgressionRecord[]> {
+  return fetchWithAuth<ApiProgressionRecord[]>(
+    '/users/me/progression',
+    {
+      method: 'GET',
+    },
+    'Impossible de charger la progression.',
+  );
+}
+
+export async function getProgressionSummary(): Promise<ApiProgressionSummary> {
+  return fetchWithAuth<ApiProgressionSummary>(
+    '/progression/summary',
+    {
+      method: 'GET',
+    },
+    'Impossible de charger le resume de progression.',
+  );
+}
+
+export async function deleteMyAccount(): Promise<void> {
+  await fetchWithAuth<void>(
+    '/users/me',
+    {
+      method: 'DELETE',
+    },
+    'Suppression du compte impossible.',
+  );
 }

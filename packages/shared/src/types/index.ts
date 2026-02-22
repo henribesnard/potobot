@@ -16,3 +16,31 @@ export interface StarterBot {
   description: string;
   eyeShape: StarterBotEyeShape;
 }
+
+export type MissionType = 'mission' | 'project';
+
+export interface Mission {
+  id: number;
+  title: string;
+  description: string;
+  duration: number;
+  type: MissionType;
+  concepts: string[];
+}
+
+export interface Planet {
+  id: number;
+  title: string;
+  subtitle: string;
+  concept: string;
+  icon: string;
+  missions: Mission[];
+}
+
+export interface Galaxy {
+  id: number;
+  title: string;
+  subtitle: string;
+  color: string;
+  planets: Planet[];
+}

@@ -38,8 +38,12 @@ export class AuthService {
         displayName: dto.displayName,
         age: dto.age,
         parentEmail: dto.parentEmail,
+        ...(dto.avatarId !== undefined && { avatarId: dto.avatarId }),
         profile: {
-          create: {},
+          create: {
+            ...(dto.potobotName !== undefined && { potobotName: dto.potobotName }),
+            ...(dto.initialLevel !== undefined && { initialLevel: dto.initialLevel }),
+          },
         },
       },
       include: { profile: true },

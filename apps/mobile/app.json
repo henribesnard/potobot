@@ -2,7 +2,8 @@
   "expo": {
     "name": "PotoBot",
     "slug": "potobot",
-    "version": "0.0.0",
+    "version": "0.2.0",
+    "scheme": "potobot",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -25,7 +26,9 @@
       "edgeToEdgeEnabled": true
     },
     "web": {
-      "favicon": "./assets/favicon.png"
-    }
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "plugins": ["expo-router"]
   }
 }

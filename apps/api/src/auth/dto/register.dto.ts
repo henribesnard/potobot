@@ -7,6 +7,7 @@ import {
   Min,
   Max,
   IsEmail,
+  IsIn,
 } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
@@ -38,4 +39,34 @@ export class RegisterDto {
   @IsOptional()
   @IsEmail()
   parentEmail?: string;
+
+  @ApiProperty({
+    example: 'bolt',
+    description: "Identifiant de l'avatar/PotoBot choisi",
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  avatarId?: string;
+
+  @ApiProperty({
+    example: 'Nova',
+    description: 'Nom personnalise du PotoBot',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(15)
+  potobotName?: string;
+
+  @ApiProperty({
+    example: 'beginner',
+    description: 'Niveau initial choisi pendant onboarding',
+    required: false,
+  })
+  @IsOptional()
+  @IsIn(['beginner', 'intermediate'])
+  initialLevel?: 'beginner' | 'intermediate';
 }

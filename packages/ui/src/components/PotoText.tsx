@@ -1,18 +1,23 @@
 import React from 'react';
 import { Text, TextProps, StyleSheet } from 'react-native';
+import { typography } from '../theme/typography';
+import { useTheme } from '../theme/ThemeContext';
+
+export type PotoTextVariant = 'h1' | 'h2' | 'h3' | 'body' | 'caption';
 
 interface PotoTextProps extends TextProps {
-  variant?: 'h1' | 'h2' | 'h3' | 'body' | 'caption';
+  variant?: PotoTextVariant;
+  color?: string;
 }
 
-export function PotoText({ variant = 'body', style, ...props }: PotoTextProps) {
-  return <Text style={[styles[variant], style]} {...props} />;
+export function PotoText({ variant = 'body', color, style, ...props }: PotoTextProps) {
+  const { theme } = useTheme();
+  const variantStyle = typography[variant];
+  const textColor = color ?? theme.colors.text;
+
+  return <Text style={[styles.base, variantStyle, { color: textColor }, style]} {...props} />;
 }
 
 const styles = StyleSheet.create({
-  h1: { fontSize: 32, fontWeight: 'bold' },
-  h2: { fontSize: 24, fontWeight: 'bold' },
-  h3: { fontSize: 20, fontWeight: '600' },
-  body: { fontSize: 16 },
-  caption: { fontSize: 14 },
+  base: {},
 });

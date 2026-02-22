@@ -1,4 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import type {
+  ScoreResult,
+  SerializableMissionDefinition,
+  ValidationResult,
+} from '@potobot/mission-engine';
 import type { InitialLevel } from '../onboarding/types';
 import { STORAGE_KEYS } from '../constants/storage';
 
@@ -79,6 +84,28 @@ export interface ApiProgressionSummary {
   level: number;
   streakDays: number;
   galaxies: ApiGalaxySummary[];
+}
+
+export interface MissionSubmitPayload {
+  galaxyId: number;
+  planetId: number;
+  missionId: number;
+  solution: Record<string, unknown>;
+  timeSpent?: number;
+  hintsUsed?: number;
+}
+
+export interface MissionSubmitResponse {
+  success: boolean;
+  validation: ValidationResult;
+  score: ScoreResult;
+  message?: string;
+  progression?: {
+    xpGained: number;
+    totalXp: number;
+    level: number;
+    streakDays: number;
+  };
 }
 
 type JsonLike = Record<string, unknown> | string[] | string | null;
@@ -221,5 +248,30 @@ export async function deleteMyAccount(): Promise<void> {
       method: 'DELETE',
     },
     'Suppression du compte impossible.',
+  );
+}
+
+export async function getMissionDefinition(
+  galaxyId: number,
+  planetId: number,
+  missionId: number,
+): Promise<SerializableMissionDefinition> {
+  return fetchWithAuth<SerializableMissionDefinition>(
+    `/missions/${galaxyId}/${planetId}/${missionId}`,
+    {
+      method: 'GET',
+    },
+    'Impossible de charger la mission.',
+  );
+}
+
+export async function submitMission(payload: MissionSubmitPayload): Promise<MissionSubmitResponse> {
+  return fetchWithAuth<MissionSubmitResponse>(
+    '/missions/submit',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    'Impossible de soumettre la mission.',
   );
 }

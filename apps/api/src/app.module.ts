@@ -6,6 +6,7 @@ import { HealthModule } from './health/health.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { ProgressionModule } from './progression/progression.module';
+import { MissionsModule } from './missions/missions.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { ProgressionModule } from './progression/progression.module';
     AuthModule,
     UsersModule,
     ProgressionModule,
+    MissionsModule,
   ],
 })
 export class AppModule {}

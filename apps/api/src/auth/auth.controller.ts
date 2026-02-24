@@ -5,6 +5,8 @@ import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshDto } from './dto/refresh.dto';
 import { ParentConsentDto } from './dto/parent-consent.dto';
+import { TeacherRegisterDto } from './dto/teacher-register.dto';
+import { TeacherLoginDto } from './dto/teacher-login.dto';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -43,5 +45,21 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Consentement enregistre' })
   async parentConsent(@Body() dto: ParentConsentDto) {
     return this.authService.parentConsent(dto.userId, dto.consentToken);
+  }
+
+  @Post('teacher/register')
+  @ApiOperation({ summary: "Inscription d'un enseignant" })
+  @ApiResponse({ status: 201, description: 'Compte enseignant cree' })
+  @ApiResponse({ status: 400, description: 'Code ecole invalide' })
+  async registerTeacher(@Body() dto: TeacherRegisterDto) {
+    return this.authService.registerTeacher(dto);
+  }
+
+  @Post('teacher/login')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Connexion enseignant' })
+  @ApiResponse({ status: 200, description: 'Connexion enseignant reussie' })
+  async loginTeacher(@Body() dto: TeacherLoginDto) {
+    return this.authService.loginTeacher(dto);
   }
 }

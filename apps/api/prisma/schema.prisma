@@ -28,6 +28,7 @@ model User {
   profile       Profile?
   progressions  Progression[]
   achievements  UserAchievement[]
+  studentClasses StudentClass[]
 
   @@index([username])
 }
@@ -88,4 +89,84 @@ model UserAchievement {
 
   @@unique([userId, achievementId])
   @@index([userId])
+}
+
+model School {
+  id             String    @id @default(cuid())
+  name           String
+  code           String    @unique
+  address        String?
+  city           String?
+  country        String    @default("FR")
+  licenseType    String
+  licenseExpiry  DateTime
+  maxClasses     Int       @default(1)
+  activationUsed Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  classes        Class[]
+  teachers       Teacher[]
+}
+
+model Teacher {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  firstName    String
+  lastName     String
+  passwordHash String
+  schoolId     String
+  school       School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  classes      Class[]
+  refreshToken String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model Class {
+  id          String            @id @default(cuid())
+  schoolId    String
+  school      School            @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  name        String
+  gradeLevel  String
+  teacherId   String
+  teacher     Teacher           @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  students    StudentClass[]
+  assignments ClassAssignment[]
+  syncSession ClassSyncSession?
+  createdAt   DateTime          @default(now())
+}
+
+model StudentClass {
+  id      String @id @default(cuid())
+  userId  String
+  classId String
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  class   Class  @relation(fields: [classId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, classId])
+}
+
+model ClassAssignment {
+  id             String    @id @default(cuid())
+  classId        String
+  class          Class     @relation(fields: [classId], references: [id], onDelete: Cascade)
+  type           String
+  galaxyId       Int?
+  planetId       Int?
+  missionId      Int?
+  targetStudents String[]
+  deadline       DateTime?
+  createdAt      DateTime  @default(now())
+}
+
+model ClassSyncSession {
+  id              String   @id @default(cuid())
+  classId         String   @unique
+  class           Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  isActive        Boolean  @default(false)
+  startedAt       DateTime?
+  stoppedAt       DateTime?
+  lastActivityAt  DateTime?
+  currentGalaxyId Int?
+  currentPlanetId Int?
+  currentMissionId Int?
 }

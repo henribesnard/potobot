@@ -9,6 +9,7 @@ import { ProgressionModule } from './progression/progression.module';
 import { MissionsModule } from './missions/missions.module';
 import { InventoryModule } from './inventory/inventory.module';
 import { ChallengesModule } from './challenges/challenges.module';
+import { TeacherModule } from './teacher/teacher.module';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { ChallengesModule } from './challenges/challenges.module';
     MissionsModule,
     InventoryModule,
     ChallengesModule,
+    TeacherModule,
   ],
 })
 export class AppModule {}

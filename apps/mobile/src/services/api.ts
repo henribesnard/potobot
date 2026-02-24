@@ -136,6 +136,43 @@ export interface WeeklyChallengeResponse {
   rankingEnabled: boolean;
 }
 
+export interface TeacherAuthResponse {
+  teacher: {
+    id: string;
+    email: string;
+    firstName: string;
+    lastName: string;
+    schoolId: string;
+  };
+  license?: {
+    type: string;
+    expiry: string;
+    expired: boolean;
+    expiringSoon: boolean;
+    mode: 'full' | 'readonly';
+  };
+  accessToken: string;
+  refreshToken: string;
+}
+
+export interface TeacherClassSummary {
+  id: string;
+  name: string;
+  gradeLevel: string;
+  studentCount: number;
+  assignmentCount: number;
+}
+
+export interface TeacherDashboardResponse {
+  classId: string;
+  totalStudents: number;
+  averageProgress: number;
+  averageLevel: number;
+  studentsBlocked: string[];
+  progressByGalaxy: Array<{ galaxyId: number; averageCompletion: number }>;
+  competenceDistribution: Record<string, number>;
+}
+
 export interface MissionSubmitPayload {
   galaxyId: number;
   planetId: number;
@@ -259,6 +296,152 @@ export async function sendParentConsent(userId: string, consentToken: string) {
   });
 
   return parseResponse<{ message: string }>(response, 'Validation parentale impossible');
+}
+
+export async function registerTeacher(payload: {
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  schoolCode: string;
+}): Promise<TeacherAuthResponse> {
+  const response = await fetch(`${API_URL}/auth/teacher/register`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<TeacherAuthResponse>(response, 'Inscription enseignant impossible');
+}
+
+export async function loginTeacher(email: string, password: string): Promise<TeacherAuthResponse> {
+  const response = await fetch(`${API_URL}/auth/teacher/login`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ email, password }),
+  });
+  return parseResponse<TeacherAuthResponse>(response, 'Connexion enseignant impossible');
+}
+
+export async function teacherGetClasses(): Promise<TeacherClassSummary[]> {
+  return fetchWithAuth<TeacherClassSummary[]>(
+    '/teacher/classes',
+    {
+      method: 'GET',
+    },
+    'Impossible de charger les classes.',
+  );
+}
+
+export async function teacherCreateClass(payload: {
+  name: string;
+  gradeLevel: string;
+}): Promise<{ id: string; name: string; gradeLevel: string }> {
+  return fetchWithAuth<{ id: string; name: string; gradeLevel: string }>(
+    '/teacher/classes',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    'Impossible de creer la classe.',
+  );
+}
+
+export async function teacherGetDashboard(classId: string): Promise<TeacherDashboardResponse> {
+  return fetchWithAuth<TeacherDashboardResponse>(
+    `/teacher/classes/${classId}/dashboard`,
+    {
+      method: 'GET',
+    },
+    'Impossible de charger le dashboard enseignant.',
+  );
+}
+
+export async function teacherGetAlerts(
+  classId: string,
+): Promise<Array<{ userId: string; reason: string }>> {
+  return fetchWithAuth<Array<{ userId: string; reason: string }>>(
+    `/teacher/classes/${classId}/alerts`,
+    {
+      method: 'GET',
+    },
+    'Impossible de charger les alertes.',
+  );
+}
+
+export async function teacherGetStudents(classId: string): Promise<
+  Array<{
+    id: string;
+    username: string;
+    displayName: string;
+    level: number;
+    xp: number;
+    completedMissions: number;
+  }>
+> {
+  return fetchWithAuth<
+    Array<{
+      id: string;
+      username: string;
+      displayName: string;
+      level: number;
+      xp: number;
+      completedMissions: number;
+    }>
+  >(
+    `/teacher/classes/${classId}/students`,
+    {
+      method: 'GET',
+    },
+    'Impossible de charger les eleves.',
+  );
+}
+
+export async function teacherAssign(
+  classId: string,
+  payload: {
+    type: 'mission' | 'challenge';
+    galaxyId?: number;
+    planetId?: number;
+    missionId?: number;
+    targetStudents: string[];
+    deadline?: string;
+  },
+) {
+  return fetchWithAuth<{ id: string; notifiedStudents: string[] }>(
+    `/teacher/classes/${classId}/assign`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    "Impossible d'assigner la mission.",
+  );
+}
+
+export async function teacherClassReport(classId: string) {
+  return fetchWithAuth<Record<string, unknown>>(
+    `/teacher/classes/${classId}/report`,
+    {
+      method: 'GET',
+    },
+    'Impossible de charger le rapport de classe.',
+  );
+}
+
+export async function teacherExportClassPdf(classId: string): Promise<Blob> {
+  const headers = await getAuthHeaders();
+  const response = await fetch(`${API_URL}/teacher/classes/${classId}/export/pdf`, {
+    method: 'GET',
+    headers,
+  });
+
+  if (!response.ok) {
+    throw new Error('Export PDF impossible.');
+  }
+  return response.blob();
 }
 
 export async function getMe(): Promise<ApiUser> {

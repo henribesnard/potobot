@@ -54,9 +54,30 @@ async function main() {
     },
   });
 
+  const school = await prisma.school.upsert({
+    where: { code: 'ECOLE-DEMO' },
+    update: {
+      licenseType: 'school',
+      licenseExpiry: new Date('2027-12-31T23:59:59.000Z'),
+      maxClasses: 99,
+      activationUsed: false,
+    },
+    create: {
+      name: 'Ecole Demo PotoBot',
+      code: 'ECOLE-DEMO',
+      city: 'Paris',
+      country: 'FR',
+      licenseType: 'school',
+      licenseExpiry: new Date('2027-12-31T23:59:59.000Z'),
+      maxClasses: 99,
+      activationUsed: false,
+    },
+  });
+
   console.log('Seed complete:');
   console.log(`  - ${achievements.length} achievements`);
   console.log(`  - User: ${testUser.username} (${testUser.id})`);
+  console.log(`  - School: ${school.name} (${school.code})`);
 }
 
 main()

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { xpForLevel } from '@potobot/shared';
 import { getMe, type ApiUser } from '../services/api';
 import { STORAGE_KEYS } from '../constants/storage';
 
@@ -23,7 +24,7 @@ function safeParseUser(value: string | null): ApiUser | null {
 
 function xpRequiredForLevelStart(level: number): number {
   const normalizedLevel = Math.max(level, 1);
-  return 100 * (normalizedLevel - 1) * normalizedLevel;
+  return xpForLevel(normalizedLevel);
 }
 
 function computeLevelProgress(level: number, xp: number): LevelProgress {

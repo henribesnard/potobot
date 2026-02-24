@@ -147,7 +147,18 @@ export default function ProfileScreen() {
           size={170}
           testID="profile-potobot"
         />
-        <PotoButton label="Personnaliser (bientot)" variant="ghost" onPress={() => undefined} />
+        <PotoButton
+          label="Atelier de personnalisation"
+          variant="ghost"
+          onPress={() => router.push('/(app)/profile/customize')}
+          testID="profile-customize-button"
+        />
+        <PotoButton
+          label="Mes trophees"
+          variant="secondary"
+          onPress={() => router.push('/(app)/profile/trophies')}
+          testID="profile-trophies-button"
+        />
       </View>
 
       <PotoButton

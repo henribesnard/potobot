@@ -86,6 +86,56 @@ export interface ApiProgressionSummary {
   galaxies: ApiGalaxySummary[];
 }
 
+export interface InventoryApiItem {
+  id: string;
+  type: 'hat' | 'glasses' | 'antenna' | 'color' | 'expression' | 'dance' | 'background';
+  name: string;
+  rarity: 'common' | 'rare' | 'epic' | 'legendary';
+  unlockedBy: string;
+  previewUrl: string;
+  unlocked: boolean;
+  unlockCondition: string;
+  rarityEffect: 'none' | 'glow';
+}
+
+export interface InventoryResponse {
+  items: InventoryApiItem[];
+  equipped: {
+    hat: string | null;
+    glasses: string | null;
+    antenna: string | null;
+    color: string;
+    expression: string | null;
+    dance: string | null;
+    background: string | null;
+  };
+}
+
+export interface AchievementApiRecord {
+  id: string;
+  unlockedAt: string;
+  achievement: {
+    code: string;
+    title: string;
+    description: string;
+    iconUrl: string;
+    xpReward: number;
+  };
+}
+
+export interface WeeklyChallengeResponse {
+  id: string;
+  weekKey: string;
+  title: string;
+  description: string;
+  skillId: string;
+  durationMinutes: number;
+  participationXp: number;
+  completionXp: number;
+  perfectXp: number;
+  rankingEnabled: boolean;
+}
+
 export interface MissionSubmitPayload {
   galaxyId: number;
   planetId: number;
@@ -238,6 +288,51 @@ export async function getProgressionSummary(): Promise<ApiProgressionSummary> {
       method: 'GET',
     },
     'Impossible de charger le resume de progression.',
+  );
+}
+
+export async function getInventory(): Promise<InventoryResponse> {
+  return fetchWithAuth<InventoryResponse>(
+    '/inventory',
+    {
+      method: 'GET',
+    },
+    "Impossible de charger l'inventaire.",
+  );
+}
+
+export async function equipInventoryItem(itemId: string): Promise<InventoryResponse['equipped']> {
+  const response = await fetchWithAuth<{
+    message: string;
+    equipped: InventoryResponse['equipped'];
+  }>(
+    '/inventory/equip',
+    {
+      method: 'POST',
+      body: JSON.stringify({ itemId }),
+    },
+    "Impossible d'equiper cet item.",
+  );
+  return response.equipped;
+}
+
+export async function getMyAchievements(): Promise<AchievementApiRecord[]> {
+  return fetchWithAuth<AchievementApiRecord[]>(
+    '/users/me/achievements',
+    {
+      method: 'GET',
+    },
+    'Impossible de charger les achievements.',
+  );
+}
+
+export async function getCurrentChallenge(): Promise<WeeklyChallengeResponse> {
+  return fetchWithAuth<WeeklyChallengeResponse>(
+    '/challenges/current',
+    {
+      method: 'GET',
+    },
+    'Impossible de charger le defi hebdomadaire.',
   );
 }
 

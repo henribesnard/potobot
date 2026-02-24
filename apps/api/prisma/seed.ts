@@ -1,66 +1,29 @@
 import { PrismaClient } from '@prisma/client';
+import { achievements as achievementDefinitions } from '@potobot/shared';
 
 const prisma = new PrismaClient();
 
 async function main() {
-  // Achievements de base
-  const achievements = await Promise.all([
-    prisma.achievement.upsert({
-      where: { code: 'first_mission' },
-      update: {},
-      create: {
-        code: 'first_mission',
-        title: 'Premiere mission',
-        description: 'Tu as complete ta premiere mission !',
-        iconUrl: '/achievements/first_mission.png',
-        xpReward: 50,
-      },
-    }),
-    prisma.achievement.upsert({
-      where: { code: 'streak_3' },
-      update: {},
-      create: {
-        code: 'streak_3',
-        title: 'Assidu',
-        description: '3 jours de suite !',
-        iconUrl: '/achievements/streak_3.png',
-        xpReward: 100,
-      },
-    }),
-    prisma.achievement.upsert({
-      where: { code: 'streak_7' },
-      update: {},
-      create: {
-        code: 'streak_7',
-        title: 'Super assidu',
-        description: '7 jours de suite !',
-        iconUrl: '/achievements/streak_7.png',
-        xpReward: 250,
-      },
-    }),
-    prisma.achievement.upsert({
-      where: { code: 'level_5' },
-      update: {},
-      create: {
-        code: 'level_5',
-        title: 'Explorateur',
-        description: 'Tu as atteint le niveau 5 !',
-        iconUrl: '/achievements/level_5.png',
-        xpReward: 200,
-      },
-    }),
-    prisma.achievement.upsert({
-      where: { code: 'perfect_score' },
-      update: {},
-      create: {
-        code: 'perfect_score',
-        title: 'Parfait !',
-        description: '3 etoiles sur une mission !',
-        iconUrl: '/achievements/perfect_score.png',
-        xpReward: 75,
-      },
-    }),
-  ]);
+  const achievements = await Promise.all(
+    achievementDefinitions.map((achievement) =>
+      prisma.achievement.upsert({
+        where: { code: achievement.code },
+        update: {
+          title: achievement.title,
+          description: achievement.description,
+          iconUrl: achievement.iconUrl,
+          xpReward: achievement.xpReward,
+        },
+        create: {
+          code: achievement.code,
+          title: achievement.title,
+          description: achievement.description,
+          iconUrl: achievement.iconUrl,
+          xpReward: achievement.xpReward,
+        },
+      }),
+    ),
+  );
 
   // Utilisateur de test
   const testUser = await prisma.user.upsert({
@@ -79,7 +42,7 @@ async function main() {
       progressions: {
         create: {
           galaxyId: 1,
-          planetId: 1,
+          planetId: 11,
           missionId: 1,
           status: 'completed',
           score: 95,

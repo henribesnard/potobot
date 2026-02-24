@@ -84,7 +84,7 @@ describe('Dashboard screen', () => {
       refreshProgression: jest.fn(),
       getMissionState: jest.fn(),
       getMissionStars: jest.fn(),
-      getPlanetState: jest.fn(),
+      getPlanetState: jest.fn(() => 'locked'),
       getPlanetCompletion: jest.fn(),
       getPlanetProgressCount: jest.fn(),
       getGalaxyProgress: jest.fn((galaxyId: number) => (galaxyId === 1 ? 40 : 0)),

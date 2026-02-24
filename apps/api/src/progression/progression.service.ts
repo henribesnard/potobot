@@ -1,4 +1,13 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  achievements as achievementDefinitions,
+  calculateMissionXP,
+  evaluateAchievements,
+  curriculum,
+  levelFromXP,
+  streakXpMultiplier,
+  updateDailyStreak,
+} from '@potobot/shared';
 import { PrismaService } from '../database/prisma.service';
 import { StartMissionDto } from './dto/start-mission.dto';
 import { CompleteMissionDto } from './dto/complete-mission.dto';
@@ -75,7 +84,7 @@ export class ProgressionService {
 
     // Calculer les etoiles
     const stars = this.calculateStars(dto.score);
-    const xpGained = this.calculateXp(stars);
+    const baseXp = this.calculateXp(stars);
 
     // Mettre a jour la progression
     const updatedProgression = await this.prisma.progression.update({
@@ -95,7 +104,13 @@ export class ProgressionService {
     }
 
     const now = new Date();
-    const streakData = this.calculateStreak(user.lastPlayedAt, user.streakDays, now);
+    const streakData = this.calculateStreak(
+      user.lastPlayedAt,
+      user.streakDays,
+      user.streakBest ?? user.streakDays,
+      now,
+    );
+    const xpGained = Math.max(0, Math.round(baseXp * streakXpMultiplier(streakData.streakDays)));
     const newXp = user.xp + xpGained;
     const newLevel = this.calculateLevel(newXp);
 
@@ -105,8 +120,14 @@ export class ProgressionService {
         xp: newXp,
         level: newLevel,
         streakDays: streakData.streakDays,
+        streakBest: streakData.streakBest,
         lastPlayedAt: now,
       },
+    });
+
+    const unlockedAchievements = await this.unlockAchievements(userId, {
+      newLevel,
+      newStreakDays: streakData.streakDays,
     });
 
     return {
@@ -115,6 +136,7 @@ export class ProgressionService {
       totalXp: newXp,
       level: newLevel,
       streakDays: streakData.streakDays,
+      unlockedAchievements,
     };
   }
 
@@ -163,50 +185,146 @@ export class ProgressionService {
   }
 
   calculateXp(stars: number): number {
-    switch (stars) {
-      case 3:
-        return 100;
-      case 2:
-        return 50;
-      case 1:
-        return 25;
-      default:
-        return 0;
-    }
+    return calculateMissionXP(stars, 0, 1);
   }
 
   calculateLevel(xp: number): number {
-    // Chaque niveau necessite 200 XP de plus que le precedent
-    // Niveau 1: 0 XP, Niveau 2: 200 XP, Niveau 3: 600 XP, etc.
-    let level = 1;
-    let xpRequired = 0;
-    while (xp >= xpRequired + level * 200) {
-      xpRequired += level * 200;
-      level++;
-    }
-    return level;
+    return levelFromXP(xp);
   }
 
   calculateStreak(
     lastPlayedAt: Date | null,
     currentStreak: number,
+    bestStreak: number,
     now: Date,
-  ): { streakDays: number } {
-    if (!lastPlayedAt) {
-      return { streakDays: 1 };
+  ): { streakDays: number; streakBest: number } {
+    return updateDailyStreak(lastPlayedAt, currentStreak, bestStreak, now);
+  }
+
+  private async unlockAchievements(
+    userId: string,
+    context: { newLevel: number; newStreakDays: number },
+  ): Promise<string[]> {
+    const prismaAny = this.prisma as unknown as {
+      achievement?: {
+        findUnique: (args: { where: { code: string } }) => Promise<{ id: string } | null>;
+        create: (args: {
+          data: {
+            code: string;
+            title: string;
+            description: string;
+            iconUrl: string;
+            xpReward: number;
+          };
+        }) => Promise<{ id: string }>;
+      };
+      userAchievement?: {
+        findMany: (args: {
+          where: { userId: string };
+          include: { achievement: true };
+        }) => Promise<Array<{ achievement: { code: string } }>>;
+        upsert: (args: {
+          where: { userId_achievementId: { userId: string; achievementId: string } };
+          update: Record<string, never>;
+          create: { userId: string; achievementId: string };
+        }) => Promise<unknown>;
+      };
+    };
+
+    if (!prismaAny.achievement || !prismaAny.userAchievement) {
+      return [];
     }
 
-    const hoursSinceLastPlay = (now.getTime() - lastPlayedAt.getTime()) / (1000 * 60 * 60);
+    const progressions = await this.prisma.progression.findMany({
+      where: { userId },
+    });
 
-    if (hoursSinceLastPlay < 24) {
-      // Meme jour ou jour suivant, maintenir le streak
-      return { streakDays: currentStreak };
-    } else if (hoursSinceLastPlay < 48) {
-      // Jour suivant, incrementer
-      return { streakDays: currentStreak + 1 };
-    } else {
-      // Plus de 48h, reset
-      return { streakDays: 1 };
+    const completed = progressions.filter((progression) => progression.status === 'completed');
+    const perfectMissions = completed.filter((progression) => progression.starsEarned === 3).length;
+
+    const totalPlanetsByGalaxy: Record<number, number> = {};
+    for (const galaxy of curriculum) {
+      totalPlanetsByGalaxy[galaxy.id] = galaxy.planets.length;
     }
+
+    const unlockedPlanetsByGalaxy: Record<number, number> = {};
+    const completedPlanetSet = new Set<string>();
+    for (const galaxy of curriculum) {
+      for (const planet of galaxy.planets) {
+        const missions = completed.filter(
+          (progression) => progression.galaxyId === galaxy.id && progression.planetId === planet.id,
+        );
+        if (missions.length >= planet.missions.length) {
+          completedPlanetSet.add(`${galaxy.id}-${planet.id}`);
+        }
+      }
+      unlockedPlanetsByGalaxy[galaxy.id] = Array.from(completedPlanetSet).filter((key) =>
+        key.startsWith(`${galaxy.id}-`),
+      ).length;
+    }
+
+    const completedGalaxies = curriculum
+      .filter((galaxy) => (unlockedPlanetsByGalaxy[galaxy.id] ?? 0) >= galaxy.planets.length)
+      .map((galaxy) => galaxy.id);
+
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      return [];
+    }
+
+    const existing = await prismaAny.userAchievement.findMany({
+      where: { userId },
+      include: { achievement: true },
+    });
+    const alreadyUnlocked = existing.map((entry) => entry.achievement.code);
+
+    const newCodes = evaluateAchievements(
+      {
+        completedMissions: completed.length,
+        perfectMissions,
+        tapsCount: user.tapCount ?? 0,
+        level: context.newLevel,
+        streakDays: context.newStreakDays,
+        unlockedPlanetsByGalaxy,
+        totalPlanetsByGalaxy,
+        completedGalaxies,
+      },
+      alreadyUnlocked,
+    );
+
+    for (const code of newCodes) {
+      let achievement = await prismaAny.achievement.findUnique({ where: { code } });
+      if (!achievement) {
+        const definition = achievementDefinitions.find((entry) => entry.code === code);
+        if (!definition) {
+          continue;
+        }
+        achievement = await prismaAny.achievement.create({
+          data: {
+            code: definition.code,
+            title: definition.title,
+            description: definition.description,
+            iconUrl: definition.iconUrl,
+            xpReward: definition.xpReward,
+          },
+        });
+      }
+
+      await prismaAny.userAchievement.upsert({
+        where: {
+          userId_achievementId: {
+            userId,
+            achievementId: achievement.id,
+          },
+        },
+        update: {},
+        create: {
+          userId,
+          achievementId: achievement.id,
+        },
+      });
+    }
+
+    return newCodes;
   }
 }

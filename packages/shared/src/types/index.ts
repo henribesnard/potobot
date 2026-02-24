@@ -44,3 +44,56 @@ export interface Galaxy {
   color: string;
   planets: Planet[];
 }
+
+export type SkillNodeState = 'locked' | 'in_progress' | 'mastered';
+
+export interface SkillNode {
+  id: string;
+  label: string;
+  galaxyId: number;
+  planetId: number;
+  prereqs: string[];
+}
+
+export type InventoryItemType =
+  | 'hat'
+  | 'glasses'
+  | 'antenna'
+  | 'color'
+  | 'expression'
+  | 'dance'
+  | 'background';
+
+export type ItemRarity = 'common' | 'rare' | 'epic' | 'legendary';
+
+export interface InventoryItem {
+  id: string;
+  type: InventoryItemType;
+  name: string;
+  rarity: ItemRarity;
+  unlockedBy: string;
+  previewUrl: string;
+}
+
+export type AchievementCategory = 'progression' | 'mastery' | 'social' | 'fun';
+
+export interface AchievementDefinition {
+  code: string;
+  title: string;
+  description: string;
+  iconUrl: string;
+  xpReward: number;
+  category: AchievementCategory;
+}
+
+export interface WeeklyChallenge {
+  id: string;
+  weekKey: string;
+  title: string;
+  description: string;
+  skillId: string;
+  durationMinutes: number;
+  participationXp: number;
+  completionXp: number;
+  perfectXp: number;
+}

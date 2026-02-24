@@ -21,6 +21,8 @@ model User {
   lastPlayedAt  DateTime?
   parentEmail   String?
   parentConsent Boolean   @default(false)
+  consentRequestedAt DateTime?
+  consentTokenExpiresAt DateTime?
   refreshToken  String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -29,6 +31,7 @@ model User {
   progressions  Progression[]
   achievements  UserAchievement[]
   studentClasses StudentClass[]
+  voiceRecordings VoiceRecording[]
 
   @@index([username])
 }
@@ -89,6 +92,29 @@ model UserAchievement {
 
   @@unique([userId, achievementId])
   @@index([userId])
+}
+
+model AnonymizedDeletion {
+  id                String   @id @default(cuid())
+  deletedAt         DateTime @default(now())
+  age               Int?
+  level             Int
+  xp                Int
+  completedMissions Int
+
+  @@index([deletedAt])
+}
+
+model VoiceRecording {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  encryptedBlob String
+  confirmed    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([confirmed, createdAt])
 }
 
 model School {

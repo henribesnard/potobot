@@ -120,6 +120,24 @@ export default function ProfileScreen() {
         testID="profile-streak"
       />
 
+      {user?.limitedMode ? (
+        <View
+          style={[styles.limitedModeBlock, { borderColor: theme.colors.warning }]}
+          testID="profile-limited-mode"
+        >
+          <PotoText variant="h3">Mode limite actif</PotoText>
+          <PotoText variant="caption" color={theme.colors.textMuted}>
+            Le consentement parental est requis pour debloquer toutes les fonctions.
+          </PotoText>
+          <PotoButton
+            label="Valider le consentement"
+            variant="secondary"
+            onPress={() => router.push(`/parent-consent?userId=${encodeURIComponent(user.id)}`)}
+            testID="profile-parent-consent-button"
+          />
+        </View>
+      ) : null}
+
       <View style={styles.statsBlock}>
         <PotoText variant="h3">Statistiques globales</PotoText>
         <PotoText variant="body" testID="profile-stats-missions">
@@ -174,6 +192,12 @@ export default function ProfileScreen() {
         onPress={() => void handleDeleteAccount()}
         testID="profile-delete-button"
       />
+      <PotoButton
+        label="Politique de confidentialite"
+        variant="ghost"
+        onPress={() => router.push('/privacy')}
+        testID="profile-privacy-button"
+      />
 
       {deleteConfirmStep ? (
         <PotoText variant="caption" color={theme.colors.warning} testID="profile-delete-hint">
@@ -214,6 +238,13 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 8,
     alignItems: 'center',
+    backgroundColor: 'rgba(245,158,11,0.12)',
+  },
+  limitedModeBlock: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 12,
+    gap: 8,
     backgroundColor: 'rgba(245,158,11,0.12)',
   },
 });

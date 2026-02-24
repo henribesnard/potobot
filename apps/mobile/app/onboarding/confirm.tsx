@@ -49,6 +49,7 @@ export default function OnboardingConfirmScreen() {
         [STORAGE_KEYS.accessToken, result.accessToken],
         [STORAGE_KEYS.refreshToken, result.refreshToken],
         [STORAGE_KEYS.user, JSON.stringify(result.user)],
+        [STORAGE_KEYS.limitedMode, result.limitedMode ? 'true' : 'false'],
         [STORAGE_KEYS.onboardingCompleted, 'true'],
       ]);
 

@@ -5,6 +5,54 @@ Toutes les modifications notables de ce projet seront documentees dans ce fichie
 Le format est base sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhere au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v1.0.0] - 2026-02-24
+
+### Ajoute
+
+- Release publique de PotoBot prete pour soumission stores.
+- Stabilisation finale des flux onboarding, missions, gamification et mode scolaire.
+- Validation complete du monorepo: tests, build et lint verts.
+
+## [v0.10.0] - 2026-02-24
+
+### Ajoute
+
+- Etape 10 securite/RGPD/COPPA:
+  - consentement parental renforce avec token JWT signe (expiration 72h),
+  - mode limite expose dans les reponses auth/profil,
+  - endpoint `GET /api/users/me/export` (ZIP RGPD),
+  - suppression RGPD amelioree avec retention anonymisee (`AnonymizedDeletion`).
+- Gestion des enregistrements vocaux:
+  - modele `VoiceRecording`,
+  - chiffrement AES-256 au repos,
+  - purge automatique des enregistrements non confirmes > 90 jours,
+  - endpoints utilisateur pour creer/lister/supprimer.
+- Renforcement securite backend:
+  - rate limiting strict sur auth (`register`, `login`, `refresh`),
+  - endpoint `POST /api/auth/logout-all` (revocation globale refresh tokens),
+  - headers de securite (HSTS, CSP, nosniff, frame deny, referrer policy),
+  - CORS strict configurable (`CORS_ORIGINS`),
+  - compression HTTP.
+- Politique de confidentialite accessible dans l'app/web:
+  - page `/privacy`,
+  - version enfant/parent,
+  - FR + EN.
+
+### Technique
+
+- Migration Prisma `20260224170000_step10_security`.
+- Nouveaux modules/services:
+  - `bootstrap` (configuration securite commune),
+  - `notifications` (emails de consentement/suppression),
+  - utilitaires de sanitization.
+- Couverture de tests et validation T-10 ciblee:
+  - consentement parental,
+  - export RGPD ZIP,
+  - suppression/anonymisation,
+  - chiffrement voix,
+  - rate limiting auth,
+  - headers/CORS.
+
 ## [v0.2.0] - 2026-02-22
 
 ### Ajoute

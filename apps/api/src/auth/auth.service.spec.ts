@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { PrismaService } from '../database/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -18,6 +19,14 @@ const mockPrismaService = {
   user: {
     findUnique: jest.fn(),
     create: jest.fn(),
+    update: jest.fn(),
+  },
+  teacher: {
+    findUnique: jest.fn(),
+    update: jest.fn(),
+  },
+  school: {
+    findUnique: jest.fn(),
     update: jest.fn(),
   },
 };
@@ -32,9 +41,15 @@ const mockConfigService = {
     const secrets: Record<string, string> = {
       JWT_SECRET: 'test-jwt-secret',
       JWT_REFRESH_SECRET: 'test-jwt-refresh-secret',
+      JWT_PARENT_CONSENT_SECRET: 'test-jwt-parent-consent-secret',
     };
     return secrets[key];
   }),
+};
+
+const mockNotificationsService = {
+  sendParentConsentEmail: jest.fn(),
+  sendDeletionConfirmationEmail: jest.fn(),
 };
 
 // ---------------------------------------------------------------------------
@@ -47,7 +62,7 @@ const fakeUser = (overrides: Record<string, unknown> = {}) => ({
   username: 'luna42',
   displayName: 'Luna',
   avatarId: null,
-  age: 10,
+  age: 14,
   level: 1,
   xp: 0,
   parentEmail: null,
@@ -71,6 +86,7 @@ describe('AuthService', () => {
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: JwtService, useValue: mockJwtService },
         { provide: ConfigService, useValue: mockConfigService },
+        { provide: NotificationsService, useValue: mockNotificationsService },
       ],
     }).compile();
 
@@ -84,6 +100,7 @@ describe('AuthService', () => {
       .mockResolvedValueOnce('mock-access-token')
       .mockResolvedValueOnce('mock-refresh-token');
     mockPrismaService.user.update.mockResolvedValue(undefined);
+    mockNotificationsService.sendParentConsentEmail.mockResolvedValue({ queued: true });
   });
 
   // -----------------------------------------------------------------------
@@ -98,7 +115,7 @@ describe('AuthService', () => {
     const result = await service.register({
       username: 'luna42',
       displayName: 'Luna',
-      age: 10,
+      age: 14,
       parentEmail: 'parent@email.com',
     });
 
@@ -107,7 +124,7 @@ describe('AuthService', () => {
       data: {
         username: 'luna42',
         displayName: 'Luna',
-        age: 10,
+        age: 14,
         parentEmail: 'parent@email.com',
         profile: { create: {} },
       },

@@ -1,5 +1,6 @@
-import { Controller, Post, Body, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Post, Body, HttpCode, HttpStatus, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -7,6 +8,8 @@ import { RefreshDto } from './dto/refresh.dto';
 import { ParentConsentDto } from './dto/parent-consent.dto';
 import { TeacherRegisterDto } from './dto/teacher-register.dto';
 import { TeacherLoginDto } from './dto/teacher-login.dto';
+import { AuthGuard } from './guards/auth.guard';
+import { CurrentUser, type JwtPayload } from './decorators/current-user.decorator';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -14,6 +17,7 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('register')
+  @Throttle({ default: { limit: 3, ttl: 3_600_000 } })
   @ApiOperation({ summary: "Inscription d'un nouvel utilisateur" })
   @ApiResponse({ status: 201, description: 'Utilisateur cree avec succes' })
   @ApiResponse({ status: 409, description: "Nom d'utilisateur deja pris" })
@@ -22,6 +26,7 @@ export class AuthController {
   }
 
   @Post('login')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Connexion d'un utilisateur existant" })
   @ApiResponse({ status: 200, description: 'Connexion reussie' })
@@ -31,12 +36,22 @@ export class AuthController {
   }
 
   @Post('refresh')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Renouvellement du token' })
   @ApiResponse({ status: 200, description: 'Token renouvele' })
   @ApiResponse({ status: 401, description: 'Refresh token invalide' })
   async refresh(@Body() dto: RefreshDto) {
     return this.authService.refresh(dto.refreshToken);
+  }
+
+  @Post('logout-all')
+  @UseGuards(AuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Revocation globale des sessions' })
+  @ApiResponse({ status: 200, description: 'Toutes les sessions ont ete revoquees' })
+  async logoutAll(@CurrentUser() user: JwtPayload) {
+    return this.authService.logoutAll(user);
   }
 
   @Post('parent-consent')

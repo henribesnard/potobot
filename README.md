@@ -38,6 +38,20 @@ cd potobot
 npm install
 ```
 
+## Configuration
+
+```bash
+# API (exemple)
+cp apps/api/.env.example apps/api/.env
+```
+
+Variables importantes cote API:
+
+- `JWT_SECRET`, `JWT_REFRESH_SECRET`, `JWT_PARENT_CONSENT_SECRET`
+- `VOICE_ENCRYPTION_KEY` (cle AES-256)
+- `CORS_ORIGINS`
+- `APP_PUBLIC_URL`
+
 ## Developpement
 
 ```bash

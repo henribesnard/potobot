@@ -43,6 +43,16 @@ const mockPrismaService = {
     delete: jest.fn(),
     create: jest.fn(),
   },
+  voiceRecording: {
+    findMany: jest.fn(),
+    create: jest.fn(),
+    findFirst: jest.fn(),
+    delete: jest.fn(),
+    deleteMany: jest.fn(),
+  },
+  anonymizedDeletion: {
+    create: jest.fn(),
+  },
   progression: {
     findMany: jest.fn(),
     findUnique: jest.fn(),
@@ -129,6 +139,9 @@ describe('UsersController (integration)', () => {
   // T-1.29 DELETE /api/users/me retourne 204 et supprime les donnees
   it('T-1.29 DELETE /api/users/me retourne 204 et supprime les donnees', async () => {
     mockPrismaService.user.findUnique.mockResolvedValue(mockUser);
+    mockPrismaService.anonymizedDeletion.create.mockResolvedValue({
+      id: 'anon-1',
+    });
     mockPrismaService.user.delete.mockResolvedValue(mockUser);
 
     const response = await request(app.getHttpServer() as App)
@@ -136,8 +149,44 @@ describe('UsersController (integration)', () => {
       .set('Authorization', `Bearer ${accessToken}`);
 
     expect(response.status).toBe(204);
+    expect(mockPrismaService.anonymizedDeletion.create).toHaveBeenCalled();
     expect(mockPrismaService.user.delete).toHaveBeenCalledWith({
       where: { id: 'user-1' },
     });
+  });
+
+  // T-10.6 GET /api/users/me/export retourne un ZIP valide
+  it('T-10.6 GET /api/users/me/export retourne un ZIP', async () => {
+    mockPrismaService.user.findUnique.mockResolvedValue({
+      ...mockUser,
+      studentClasses: [],
+    });
+    mockPrismaService.voiceRecording.findMany.mockResolvedValue([]);
+
+    const response = await request(app.getHttpServer() as App)
+      .get('/api/users/me/export')
+      .set('Authorization', `Bearer ${accessToken}`);
+
+    expect(response.status).toBe(200);
+    expect(response.headers['content-type']).toContain('application/zip');
+    expect(response.headers['content-disposition']).toContain('potobot-personal-data.zip');
+  });
+
+  // T-10.9 POST /api/users/me/voice-recordings chiffre et persiste un enregistrement
+  it('T-10.9 POST /api/users/me/voice-recordings cree un enregistrement', async () => {
+    mockPrismaService.user.findUnique.mockResolvedValue({ id: 'user-1' });
+    mockPrismaService.voiceRecording.create.mockResolvedValue({
+      id: 'vr-1',
+      confirmed: false,
+      createdAt: new Date('2026-02-24T10:00:00.000Z'),
+    });
+
+    const response = await request(app.getHttpServer() as App)
+      .post('/api/users/me/voice-recordings')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ content: 'hello-voice' });
+
+    expect(response.status).toBe(201);
+    expect((response.body as { id?: string }).id).toBe('vr-1');
   });
 });

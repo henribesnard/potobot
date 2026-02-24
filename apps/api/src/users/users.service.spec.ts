@@ -1,7 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { UsersService } from './users.service';
 import { PrismaService } from '../database/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 const mockUser = {
   id: 'user-1',
@@ -29,7 +31,7 @@ const mockUser = {
     potobotColorHex: '#7C3AED',
     initialLevel: 'beginner',
   },
-  progressions: [],
+  progressions: [{ status: 'completed' }],
   achievements: [],
 };
 
@@ -45,6 +47,27 @@ const mockPrismaService = {
   userAchievement: {
     findMany: jest.fn(),
   },
+  anonymizedDeletion: {
+    create: jest.fn(),
+  },
+  voiceRecording: {
+    findMany: jest.fn(),
+    create: jest.fn(),
+    findFirst: jest.fn(),
+    delete: jest.fn(),
+    deleteMany: jest.fn(),
+  },
+};
+
+const mockConfigService = {
+  get: jest.fn((key: string) => {
+    if (key === 'JWT_SECRET') return 'dev-secret-change-in-production';
+    return undefined;
+  }),
+};
+
+const mockNotificationsService = {
+  sendDeletionConfirmationEmail: jest.fn(),
 };
 
 describe('UsersService', () => {
@@ -52,7 +75,12 @@ describe('UsersService', () => {
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [UsersService, { provide: PrismaService, useValue: mockPrismaService }],
+      providers: [
+        UsersService,
+        { provide: PrismaService, useValue: mockPrismaService },
+        { provide: ConfigService, useValue: mockConfigService },
+        { provide: NotificationsService, useValue: mockNotificationsService },
+      ],
     }).compile();
 
     service = module.get<UsersService>(UsersService);
@@ -65,7 +93,14 @@ describe('UsersService', () => {
 
     const result = await service.getMe('user-1');
 
-    expect(result).toEqual(mockUser);
+    expect(result).toEqual(
+      expect.objectContaining({
+        id: 'user-1',
+        username: 'luna42',
+        limitedMode: true,
+      }),
+    );
+    expect((result as Record<string, unknown>).refreshToken).toBeUndefined();
     expect(result.profile).toBeDefined();
     expect(result.progressions).toBeDefined();
     expect(result.achievements).toBeDefined();
@@ -88,6 +123,7 @@ describe('UsersService', () => {
     const result = await service.updateMe('user-1', { displayName: 'Luna Star' });
 
     expect(result.displayName).toBe('Luna Star');
+    expect((result as Record<string, unknown>).refreshToken).toBeUndefined();
     expect(mockPrismaService.user.update).toHaveBeenCalledWith({
       where: { id: 'user-1' },
       data: { displayName: 'Luna Star' },
@@ -98,10 +134,21 @@ describe('UsersService', () => {
   // T-1.12 UserService.deleteMe() supprime le user et toutes les donnees associees
   it('T-1.12 deleteMe() supprime le user et toutes les donnees associees', async () => {
     mockPrismaService.user.findUnique.mockResolvedValue(mockUser);
+    mockPrismaService.anonymizedDeletion.create.mockResolvedValue({
+      id: 'anon-1',
+    });
     mockPrismaService.user.delete.mockResolvedValue(mockUser);
 
     await service.deleteMe('user-1');
 
+    expect(mockPrismaService.anonymizedDeletion.create).toHaveBeenCalledWith({
+      data: {
+        age: 8,
+        level: 1,
+        xp: 0,
+        completedMissions: 1,
+      },
+    });
     expect(mockPrismaService.user.delete).toHaveBeenCalledWith({
       where: { id: 'user-1' },
     });

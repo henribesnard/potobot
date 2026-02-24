@@ -53,6 +53,8 @@ export interface ApiUser {
   level: number;
   xp: number;
   streakDays?: number;
+  parentConsent?: boolean;
+  limitedMode?: boolean;
   createdAt?: string;
   updatedAt?: string;
   profile?: ApiProfile | null;
@@ -68,6 +70,12 @@ export interface AuthResponse {
     level: number;
     xp: number;
   };
+  consent?: {
+    required: boolean;
+    granted: boolean;
+    expiresAt: string | null;
+  };
+  limitedMode?: boolean;
   accessToken: string;
   refreshToken: string;
 }
@@ -295,7 +303,10 @@ export async function sendParentConsent(userId: string, consentToken: string) {
     body: JSON.stringify({ userId, consentToken }),
   });
 
-  return parseResponse<{ message: string }>(response, 'Validation parentale impossible');
+  return parseResponse<{ message: string; limitedMode?: boolean }>(
+    response,
+    'Validation parentale impossible',
+  );
 }
 
 export async function registerTeacher(payload: {
@@ -527,6 +538,20 @@ export async function deleteMyAccount(): Promise<void> {
     },
     'Suppression du compte impossible.',
   );
+}
+
+export async function exportMyData(): Promise<Blob> {
+  const headers = await getAuthHeaders();
+  const response = await fetch(`${API_URL}/users/me/export`, {
+    method: 'GET',
+    headers,
+  });
+
+  if (!response.ok) {
+    throw new Error('Export des donnees impossible.');
+  }
+
+  return response.blob();
 }
 
 export async function getMissionDefinition(

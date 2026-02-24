@@ -9,6 +9,7 @@ export const STORAGE_KEYS = {
   progressionCache: 'potobot.progression.cache',
   progressionSummaryCache: 'potobot.progression.summaryCache',
   rlMazeCache: 'potobot.rl.mazes',
+  limitedMode: 'potobot.user.limitedMode',
   onboardingCompleted: 'potobot.onboarding.completed',
   introSeen: 'potobot.onboarding.introSeen',
 } as const;
